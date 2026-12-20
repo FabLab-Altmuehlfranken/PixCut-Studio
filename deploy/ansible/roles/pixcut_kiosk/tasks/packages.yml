@@ -1,0 +1,117 @@
+---
+- name: Add the PixCut package repository
+  when: pixcut_apt_url | length > 0 and not pixcut_deb_files
+  block:
+    - name: Create the keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download the repository signing key
+      ansible.builtin.get_url:
+        url: "{{ pixcut_apt_key_url }}"
+        dest: /etc/apt/keyrings/pixcut.asc
+        mode: "0644"
+      register: pixcut_repo_key
+
+    - name: Add the repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/pixcut.sources
+        content: |
+          # PixCut Studio packages (written by ansible, pixcut_kiosk role)
+          Types: deb
+          URIs: {{ pixcut_apt_url }}
+          Suites: {{ pixcut_apt_suite }}
+          Components: {{ pixcut_apt_component }}
+          Signed-By: /etc/apt/keyrings/pixcut.asc
+        mode: "0644"
+      register: pixcut_repo
+
+    - name: Check whether apt knows the PixCut packages
+      ansible.builtin.command: apt-cache show pixcut
+      register: pixcut_known
+      changed_when: false
+      failed_when: false
+
+    # Not cache_valid_time: the index was likely refreshed minutes ago, before
+    # the repository was there. Also after a failed run, when the repository
+    # is already in place but its index was never read.
+    - name: Read the repository's package index
+      ansible.builtin.apt:
+        update_cache: true
+      when: pixcut_repo is changed or pixcut_repo_key is changed or pixcut_known.rc != 0
+
+    - name: Let unattended-upgrades install PixCut releases
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/51pixcut-unattended-upgrades
+        content: |
+          // written by ansible (pixcut_kiosk role)
+          Unattended-Upgrade::Origins-Pattern {
+                  "site={{ pixcut_apt_url | urlsplit('hostname') }}";
+          };
+        mode: "0644"
+      when: pixcut_auto_update | bool and pixcut_unattended_upgrades | bool
+
+- name: Install the PixCut packages from the repository
+  ansible.builtin.apt:
+    name: "{{ 'pixcut-kiosk' if pixcut_kiosk_enabled | bool else 'pixcut' }}"
+    state: present
+    cache_valid_time: 3600
+  when: not pixcut_deb_files
+
+- name: Install the PixCut packages from local files
+  when: pixcut_deb_files | length > 0
+  block:
+    - name: Create a directory for the packages
+      ansible.builtin.file:
+        path: /var/cache/pixcut-debs
+        state: directory
+        mode: "0755"
+
+    - name: Copy the packages
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/var/cache/pixcut-debs/{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ pixcut_deb_files }}"
+
+    # In one apt call, so apt orders pixcut before pixcut-kiosk (which depends
+    # on it) and pulls in their dependencies from the Debian mirror.
+    - name: Install the packages (with their dependencies)
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', 'install', '-y'] + (pixcut_deb_files | map('basename') | map('regex_replace', '^', '/var/cache/pixcut-debs/') | list) }}"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      register: pixcut_deb_install
+      changed_when: "'0 upgraded, 0 newly installed' not in pixcut_deb_install.stdout"
+
+- name: Write the server config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/pixcut/config.json
+    owner: root
+    group: pixcut
+    mode: "0640"
+  notify: Restart pixcut
+
+- name: Point the kiosk display at another address
+  ansible.builtin.copy:
+    dest: /etc/default/pixcut-kiosk
+    content: "PIXCUT_URL={{ pixcut_kiosk_url }}\n"
+    mode: "0644"
+  when: pixcut_kiosk_enabled | bool and pixcut_kiosk_url | length > 0
+  notify: Restart kiosk
+
+- name: Install the GPU firmware / drivers
+  ansible.builtin.apt:
+    name: "{{ pixcut_gpu_packages }}"
+    state: present
+  when: pixcut_gpu_packages | length > 0
+  notify: Restart kiosk
+
+- name: Make sure the server runs
+  ansible.builtin.systemd_service:
+    name: pixcut.service
+    enabled: true
+    state: started

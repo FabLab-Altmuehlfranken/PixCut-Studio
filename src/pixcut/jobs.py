@@ -1,0 +1,302 @@
+"""Print job queue: submit -> approve -> print (strictly one at a time).
+
+Lifecycle::
+
+    pending --approve--> queued --worker--> printing --> done
+       |                   |                    \\-----> failed --retry--> queued
+       +--reject--> rejected
+       +--cancel--> cancelled (owner or staff, before printing starts)
+
+The print and cut files are generated once, at submission, from the sheet
+snapshot, and stored with the job. Staff approve exactly those bytes (preview
+drawn from the parsed cut file), and the cut file is validated again with the
+current safety limits right before it is sent.
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+import threading
+import uuid
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from .config import SettingsStore, StudioSettings
+from .access import Viewer, or_kiosk
+from .db import Database, now
+from .geometry.media import get_media
+from .geometry.plt import PerfSettings, PltLimits, validate_plt
+from .library import Library
+from .model import Sheet
+from .printer.backend import PrinterBackend
+from .sheet import build_artifacts
+
+log = logging.getLogger(__name__)
+
+ACTIVE = ("pending", "queued", "printing")
+FINAL = ("done", "failed", "rejected", "cancelled")
+
+
+class JobError(ValueError):
+    pass
+
+
+def limits_from(s: StudioSettings) -> PltLimits:
+    return PltLimits(kp_min=1, kp_max=s.kp_max, edge_margin_mm=max(0.5, s.edge_margin_mm - 0.5),
+                     max_cut_length_mm=s.max_cut_length_mm)
+
+
+class JobQueue:
+    def __init__(self, db: Database, data_dir: Path, library: Library, settings: SettingsStore,
+                 printer: PrinterBackend, on_change: Optional[Callable[[], None]] = None):
+        self.db = db
+        self.dir = data_dir / "jobs"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.library = library
+        self.settings = settings
+        self.printer = printer
+        self.on_change = on_change or (lambda: None)
+        self._cv = threading.Condition()
+        self._stop = False
+        self._thread: Optional[threading.Thread] = None
+        # A job interrupted by a restart must not silently print again.
+        for j in self.db.query("SELECT id FROM jobs WHERE status='printing'"):
+            self._set(j["id"], status="failed", message="Server restarted while this job was printing; check the printer before retrying.")
+
+    # ------------------------------------------------------------------ queries
+    def get(self, job_id: str) -> Optional[Dict[str, Any]]:
+        return self.db.one("SELECT * FROM jobs WHERE id=?", (job_id,))
+
+    def require(self, job_id: str) -> Dict[str, Any]:
+        j = self.get(job_id)
+        if not j:
+            raise KeyError(job_id)
+        return j
+
+    def list(self, include_final: bool = True, limit: int = 200) -> List[Dict[str, Any]]:
+        if include_final:
+            return self.db.query("SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,))
+        marks = ",".join("?" for _ in ACTIVE)
+        return self.db.query(f"SELECT * FROM jobs WHERE status IN ({marks}) ORDER BY created_at", ACTIVE)
+
+    def public(self, j: Dict[str, Any], viewer: Optional[Viewer] = None) -> Dict[str, Any]:
+        """A job as shown to ``viewer``. Other browsers' jobs stay in the
+        list (queue positions) but without name, note, owner or details."""
+        v = or_kiosk(viewer)
+        full = v.kiosk or v.owns(j)
+        report = j.get("report") or {}
+        position = None
+        if j["status"] == "queued":
+            ahead = self.db.one("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','printing') AND approved_at < ?",
+                                (j["approved_at"] or 0,))
+            position = (ahead or {"n": 0})["n"] + 1
+        return {
+            "id": j["id"],
+            "draft_id": j["draft_id"],
+            "name": j["name"] if full else "",
+            "owner": j["owner"] if full else "",
+            "note": j["note"] if full else "",
+            "mine": v.owns(j),
+            "details": full,
+            "status": j["status"],
+            "message": j["message"] if full else "",  # e.g. a rejection reason meant for the submitter
+            "progress": j["progress"],
+            "position": position,
+            "media": (j["sheet"] or {}).get("media"),
+            "count": len((j["sheet"] or {}).get("placements", [])),
+            "issues": report.get("issues", []) if full else [],
+            "cut": report.get("plt") if full else None,
+            "jpeg_bytes": report.get("jpeg_bytes"),
+            "created_at": j["created_at"],
+            "approved_at": j["approved_at"],
+            "started_at": j["started_at"],
+            "finished_at": j["finished_at"],
+        }
+
+    def file(self, job_id: str, name: str) -> Path:
+        if name not in ("print.jpg", "cut.plt", "preview.png", "sheet.json"):
+            raise KeyError(name)
+        p = self.dir / job_id / name
+        if not p.exists():
+            raise KeyError(name)
+        return p
+
+    # ------------------------------------------------------------------ transitions
+    def _set(self, job_id: str, **values: Any) -> None:
+        values["updated_at"] = now()
+        self.db.update("jobs", job_id, values)
+        self.on_change()
+
+    def submit(self, sheet: Sheet, *, name: str, owner: str, note: str = "", draft_id: Optional[str] = None,
+               client: str = "", auto_approve: bool = False, owner_key: str = "") -> Dict[str, Any]:
+        """Render and validate the sheet, then store a pending job.
+
+        Raises JobError with the blocking issues if the sheet cannot be printed.
+        """
+        s = self.settings.get()
+        perf = PerfSettings(s.perf_enabled, s.perf_kp, s.perf_dash_mm, s.perf_gap_mm)
+        art = build_artifacts(sheet, self.library, kp=s.kp, perf=perf, limits=limits_from(s),
+                              edge_margin_mm=s.edge_margin_mm, bleed_mm=s.bleed_mm)
+        errors = [i.message for i in art.issues if i.level == "error"]
+        if art.plt_report and not art.plt_report.ok:
+            errors += art.plt_report.errors
+        if errors:
+            raise JobError("; ".join(dict.fromkeys(errors)))
+
+        job_id = uuid.uuid4().hex
+        d = self.dir / job_id
+        d.mkdir(parents=True)
+        (d / "print.jpg").write_bytes(art.jpeg)
+        if art.plt is not None:
+            (d / "cut.plt").write_text(art.plt, encoding="ascii")
+        (d / "preview.png").write_bytes(art.preview_png)
+        (d / "sheet.json").write_text(sheet.model_dump_json(indent=2))
+        report = {
+            "issues": [i.model_dump() for i in art.issues],
+            "plt": art.plt_report.to_dict() if art.plt_report else None,
+            "jpeg_bytes": len(art.jpeg),
+            "jpeg_quality": art.jpeg_quality,
+            "kp": s.kp,
+            "perf": perf.__dict__ if perf.enabled else None,
+        }
+        t = now()
+        self.db.insert("jobs", {
+            "id": job_id, "draft_id": draft_id, "name": (name or "Sheet")[:120], "owner": owner[:64], "owner_key": owner_key,
+            "note": note[:500], "client": client[:64], "sheet": sheet.model_dump(),
+            "status": "queued" if auto_approve else "pending",
+            "message": "Waiting for the printer" if auto_approve else "Waiting for staff approval",
+            "report": report, "created_at": t, "updated_at": t, "approved_at": t if auto_approve else None,
+        })
+        self.on_change()
+        if auto_approve:
+            self._wake()
+        return self.require(job_id)
+
+    def approve(self, job_id: str) -> Dict[str, Any]:
+        j = self.require(job_id)
+        if j["status"] != "pending":
+            raise JobError(f"job is {j['status']}, not pending")
+        self._revalidate(j)
+        self._set(job_id, status="queued", approved_at=now(), message="Waiting for the printer")
+        self._wake()
+        return self.require(job_id)
+
+    def reject(self, job_id: str, reason: str = "") -> Dict[str, Any]:
+        j = self.require(job_id)
+        if j["status"] not in ("pending", "queued"):
+            raise JobError(f"job is {j['status']}")
+        self._set(job_id, status="rejected", message=reason[:300] or "Rejected by staff", finished_at=now())
+        return self.require(job_id)
+
+    def cancel(self, job_id: str) -> Dict[str, Any]:
+        with self._cv:
+            j = self.require(job_id)
+            if j["status"] not in ("pending", "queued"):
+                raise JobError("only jobs that have not started printing can be cancelled")
+            self._set(job_id, status="cancelled", message="Cancelled", finished_at=now())
+        return self.require(job_id)
+
+    def retry(self, job_id: str) -> Dict[str, Any]:
+        j = self.require(job_id)
+        if j["status"] != "failed":
+            raise JobError("only failed jobs can be retried")
+        self._revalidate(j)
+        self._set(job_id, status="queued", approved_at=now(), message="Waiting for the printer", progress=None,
+                  started_at=None, finished_at=None)
+        self._wake()
+        return self.require(job_id)
+
+    def delete(self, job_id: str) -> None:
+        j = self.require(job_id)
+        if j["status"] == "printing":
+            raise JobError("cannot delete a job while it is printing")
+        self.db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+        shutil.rmtree(self.dir / job_id, ignore_errors=True)
+        self.on_change()
+
+    def _revalidate(self, j: Dict[str, Any]) -> None:
+        media = get_media(j["sheet"]["media"])
+        if not media.can_cut:
+            return
+        plt_path = self.dir / j["id"] / "cut.plt"
+        rep = validate_plt(plt_path.read_text(encoding="ascii"), media, limits_from(self.settings.get()))
+        if not rep.ok:
+            raise JobError("cut file failed the safety check: " + "; ".join(rep.errors))
+
+    # ------------------------------------------------------------------ worker
+    def _wake(self) -> None:
+        with self._cv:
+            self._cv.notify_all()
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return  # exactly one worker owns the printer
+        self._stop = False
+        self._thread = threading.Thread(target=self._loop, name="print-worker", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 10.0) -> None:
+        """Stop the worker: no new job starts, and a print in progress may
+        finish for up to ``timeout`` seconds (an interrupted print wastes a
+        sheet, and is marked failed at the next start)."""
+        with self._cv:
+            self._stop = True
+            self._cv.notify_all()
+        if self._thread is not None:
+            if self._thread.is_alive() and self.db.one("SELECT 1 AS x FROM jobs WHERE status='printing'"):
+                log.warning("waiting up to %.0f s for the running print to finish before stopping", timeout)
+            self._thread.join(timeout)
+            if self._thread.is_alive():
+                log.error("stopping while a print is still running")
+
+    def _next(self) -> Optional[Dict[str, Any]]:
+        return self.db.one("SELECT * FROM jobs WHERE status='queued' ORDER BY approved_at LIMIT 1")
+
+    def _claim(self, job_id: str) -> bool:
+        """Atomically move queued -> printing; False if someone else changed it."""
+        n = self.db.execute(
+            "UPDATE jobs SET status='printing', started_at=?, updated_at=?, message='Starting', progress=0 "
+            "WHERE id=? AND status='queued' AND NOT EXISTS (SELECT 1 FROM jobs WHERE status='printing')",
+            (now(), now(), job_id),
+        )
+        if n:
+            self.on_change()
+        return n == 1
+
+    def _loop(self) -> None:
+        while True:
+            with self._cv:
+                job = None
+                while not self._stop:
+                    job = self._next()
+                    if job and self._claim(job["id"]):
+                        break
+                    job = None
+                    self._cv.wait(timeout=30)
+                if self._stop:
+                    return
+            assert job is not None
+            self._print(job)
+
+    def _print(self, job: Dict[str, Any]) -> None:
+        job_id = job["id"]
+        media = get_media(job["sheet"]["media"])
+        d = self.dir / job_id
+        plt = d / "cut.plt" if media.can_cut else None
+        try:
+            if plt is not None:
+                rep = validate_plt(plt.read_text(encoding="ascii"), media, limits_from(self.settings.get()))
+                if not rep.ok:
+                    raise JobError("cut file failed the safety check: " + "; ".join(rep.errors))
+
+            def progress(msg: str, frac: Optional[float]) -> None:
+                self._set(job_id, message=msg[:300], progress=frac)
+
+            res = self.printer.print_job(d / "print.jpg", plt, media, progress)
+        except Exception as exc:
+            log.exception("job %s failed", job_id)
+            self._set(job_id, status="failed", message=str(exc)[:500], finished_at=now())
+            return
+        self._set(job_id, status="done" if res.ok else "failed", message=res.message[:500],
+                  printer_job_id=res.printer_job_id, finished_at=now(), progress=1.0 if res.ok else None)
+

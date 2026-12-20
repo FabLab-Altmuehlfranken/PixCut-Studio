@@ -1,0 +1,209 @@
+export interface Media {
+  key: string;
+  label: string;
+  width_mm: number;
+  height_mm: number;
+  can_cut: boolean;
+}
+
+export interface Info {
+  version: string;
+  license: string;
+  source_url: string;
+  title: string;
+  media: Media[];
+  edge_margin_mm: number;
+  default_spacing_mm: number;
+  default_sticker_width_mm: number;
+  require_approval: boolean;
+  printer_backend: string;
+  staff_host: boolean;
+  kiosk: boolean; // this browser runs on the kiosk itself: sees all drafts, uploads are public
+  cpu: { workers: number; busy: number; waiting: number };
+  staff: boolean;
+  pin_set: boolean;
+  changes: number;
+}
+
+export interface BackgroundSettings {
+  mode: "auto" | "none" | "alpha" | "wand";
+  tolerance: number;
+  softness: number;
+  contiguous: boolean;
+  from_border: boolean;
+  seeds: [number, number][];
+  keep_seeds: [number, number][];
+  shrink_px: number;
+  alpha_threshold: number;
+}
+
+export type CutShape = "contour" | "convex" | "rounded_rect" | "circle" | "frame" | "none";
+
+export interface CutSettings {
+  shape: CutShape;
+  offset_mm: number;
+  rounding_mm: number;
+  smooth_mm: number;
+  merge: boolean;
+  merge_mm: number;
+  fill_holes: boolean;
+  corner_radius_mm: number;
+  min_island_mm2: number;
+  border_color: string | null;
+  scale_with_size: boolean;
+  text_blocks: boolean;
+}
+
+export interface AssetSettings {
+  background: Partial<BackgroundSettings>;
+  cut: Partial<CutSettings>;
+  cut_source: "auto" | "trace" | "file";
+  default_width_mm: number | null;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  folder: string;
+  kind: "raster" | "svg";
+  ext: string;
+  size_bytes: number;
+  width_px: number;
+  height_px: number;
+  aspect: number;
+  natural_width_mm: number | null;
+  default_width_mm: number;
+  has_cutfile: boolean;
+  file_cut: boolean;
+  settings: AssetSettings;
+  revision: number;
+  owner: string; // empty unless it is yours (or you are at the kiosk)
+  public: boolean; // visible to everyone (uploaded at the kiosk)
+  mine: boolean;
+  editable: boolean;
+  created_at: number;
+  updated_at: number;
+  background_mode?: string;
+  cut_source?: string;
+}
+
+export interface Folder {
+  path: string;
+  count: number;
+}
+
+export interface Placement {
+  id: string;
+  asset_id: string;
+  x: number;
+  y: number;
+  width: number;
+  rotation: number;
+  flip: boolean;
+  locked: boolean;
+}
+
+export interface Sheet {
+  media: string;
+  placements: Placement[];
+  spacing_mm: number;
+  background: string | null;
+  sticker_max_width_mm?: number | null;
+  sticker_max_height_mm?: number | null;
+}
+
+export interface Draft {
+  id: string;
+  name: string;
+  owner: string;
+  mine: boolean;
+  sheet: Sheet;
+  version: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DraftSummary {
+  id: string;
+  name: string;
+  owner: string;
+  mine: boolean;
+  version: number;
+  media: string;
+  count: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface Issue {
+  level: "error" | "warning";
+  code: string;
+  message: string;
+  placements: string[];
+}
+
+export interface CutReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  paths: number;
+  points: number;
+  cut_length_mm: number;
+  kp_values: number[];
+}
+
+export interface Job {
+  id: string;
+  draft_id: string | null;
+  name: string; // name, owner and note are empty on other people's jobs
+  owner: string;
+  note: string;
+  mine: boolean;
+  details: boolean;
+  status: "pending" | "queued" | "printing" | "done" | "failed" | "rejected" | "cancelled";
+  message: string;
+  progress: number | null;
+  position: number | null;
+  media: string;
+  count: number;
+  issues: Issue[];
+  cut: CutReport | null;
+  jpeg_bytes: number;
+  created_at: number;
+  approved_at: number | null;
+  started_at: number | null;
+  finished_at: number | null;
+}
+
+export interface CutPath {
+  width_mm: number;
+  path: string;
+  bounds: [number, number, number, number] | null;
+  source: string;
+}
+
+export interface PrinterStatus {
+  connected: boolean;
+  state: string;
+  label: string;
+  detail?: string;
+  sub_state?: string | null;
+  alerts?: string;
+  simulated?: boolean;
+}
+
+export interface StudioSettings {
+  kp: number;
+  kp_max: number;
+  perf_enabled: boolean;
+  perf_kp: number;
+  perf_dash_mm: number;
+  perf_gap_mm: number;
+  edge_margin_mm: number;
+  bleed_mm: number;
+  default_spacing_mm: number;
+  default_sticker_width_mm: number;
+  max_cut_length_mm: number;
+  require_approval: boolean;
+  kiosk_title: string;
+}

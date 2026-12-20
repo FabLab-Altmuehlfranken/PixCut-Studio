@@ -1,0 +1,26 @@
+# Dev environments live outside the repo (see README "Development")
+.venv/
+venv/
+node_modules/
+# the dev checkout links frontend/node_modules elsewhere; a symlink is not a directory
+/frontend/node_modules
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Runtime data and logs
+/data/
+run-logs/
+*.log
+
+# Frontend build output is generated into the package at build time
+/src/pixcut/server/static/
+
+# Reference implementation checkout (not part of this project)
+/reference/
+
+# Local Ansible inventory (hosts, users)
+/deploy/ansible/inventory.yml

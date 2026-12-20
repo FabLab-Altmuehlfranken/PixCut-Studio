@@ -1,0 +1,94 @@
+---
+- name: Check the operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == "Debian"
+      - ansible_facts.distribution_major_version | int >= 13
+    fail_msg: "The PixCut packages are built for Debian 13 (trixie)."
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - python3
+      - ca-certificates
+      - dbus
+      - libpam-systemd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the time zone
+  when: pixcut_timezone | length > 0
+  block:
+    - name: Read the time zone
+      ansible.builtin.command: timedatectl show --property=Timezone --value
+      register: pixcut_tz
+      changed_when: false
+
+    - name: Change the time zone
+      ansible.builtin.command: timedatectl set-timezone {{ pixcut_timezone | quote }}
+      when: pixcut_tz.stdout != pixcut_timezone
+      changed_when: true
+
+- name: Announce the host on the LAN (<hostname>.local)
+  ansible.builtin.apt:
+    name: [avahi-daemon, libnss-mdns]
+    state: present
+  when: pixcut_mdns | bool
+
+- name: Install security updates automatically
+  when: pixcut_unattended_upgrades | bool
+  block:
+    - name: Install unattended-upgrades
+      ansible.builtin.apt:
+        name: [unattended-upgrades, apt-listchanges]
+        state: present
+
+    - name: Enable the daily run
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+        mode: "0644"
+
+- name: Short boot menu and a quiet kernel
+  when: pixcut_fast_boot | bool and ansible_facts.os_family == "Debian"
+  block:
+    - name: Check for GRUB
+      ansible.builtin.stat:
+        path: /etc/default/grub
+      register: pixcut_grub
+
+    - name: Configure GRUB
+      ansible.builtin.lineinfile:
+        path: /etc/default/grub
+        regexp: "^{{ item.key }}="
+        line: '{{ item.key }}={{ item.value }}'
+      loop:
+        - {key: GRUB_TIMEOUT, value: "1"}
+        - {key: GRUB_CMDLINE_LINUX_DEFAULT, value: '"quiet loglevel=3"'}
+      when: pixcut_grub.stat.exists
+      notify: Update GRUB
+
+- name: Firewall
+  when: pixcut_firewall | bool
+  block:
+    - name: Install nftables
+      ansible.builtin.apt:
+        name: nftables
+        state: present
+
+    - name: Allow only ssh, mDNS and the app
+      ansible.builtin.template:
+        src: nftables.conf.j2
+        dest: /etc/nftables.conf
+        mode: "0755"
+        validate: nft -c -f %s
+      notify: Reload firewall
+
+    - name: Enable the firewall
+      ansible.builtin.systemd_service:
+        name: nftables.service
+        enabled: true
+        state: started

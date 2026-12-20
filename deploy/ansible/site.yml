@@ -1,0 +1,32 @@
+---
+# PixCut Studio kiosk on a plain Debian (netinst, "SSH server" only).
+#
+#   ansible-playbook -i inventory.yml site.yml
+#
+# See README.md in this directory.
+
+# A minimal netinst may lack Python, which every other task needs.
+- name: Bootstrap Python
+  hosts: pixcut_kiosks
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install python3
+      ansible.builtin.raw: >-
+        test -x /usr/bin/python3 ||
+        (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3)
+      register: pixcut_bootstrap
+      changed_when: "'Setting up python3' in pixcut_bootstrap.stdout"
+
+- name: PixCut kiosk
+  hosts: pixcut_kiosks
+  become: true
+  # Run pending handlers (update-grub, service restarts) even if a later task
+  # fails, so a re-run after fixing the problem doesn't miss them.
+  force_handlers: true
+  # Becoming root with su keeps the login user's PATH, which on Debian lacks
+  # the sbin directories (nft, update-grub, grub-mkconfig, ...).
+  environment:
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  roles:
+    - pixcut_kiosk
