@@ -51,6 +51,10 @@ reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder
   the same draft). Drafts can be opened, copied, deleted, and **exported/imported** as a
   `.pixcut` file containing the images and their settings.
 
+**Languages**
+- English and German, switched in the top bar. The choice is remembered per browser; the first
+  visit follows the browser's language.
+
 **Print queue and approval**
 - Anybody can send a sheet to the printer. A job then waits for staff approval (configurable).
 - Staff see the print image, the cut paths **re-drawn from the actual cut file**, and the job's
@@ -136,7 +140,7 @@ updates, mDNS, a firewall, the time zone and GPU firmware.
 (cd frontend && npm ci && npm run build)
 mkdir -p dist
 podman run --rm -v "$PWD:/src:ro,Z" -v "$PWD/dist:/out:Z" docker.io/library/debian:trixie \
-  sh -c 'cp -a /src /build && /build/packaging/debian/build.sh 0.1.0 /out'
+  sh -c 'cp -a /src /build && /build/packaging/debian/build.sh 0.2.0 /out'
 ```
 
 Hardware: an x86 mini-PC (e.g. Dell OptiPlex) is the intended kiosk. A 1 GiB Raspberry Pi can
@@ -194,7 +198,7 @@ src/pixcut/
   jobs.py      approval queue + single print worker  db.py      SQLite
   server/      FastAPI app, staff auth               cli.py     `pixcut` command
   access.py    who may see/change what               cpu.py     shared CPU limit (slots, parallel map)
-frontend/      Svelte 5 + TypeScript UI
+frontend/      Svelte 5 + TypeScript UI (src/lib/i18n.svelte.ts: languages; de.ts, de.server.json: German texts)
 deploy/        systemd units, kiosk launcher, udev rules, example config, ansible/
 packaging/     Debian packages (build.sh, version.sh, publish.sh)
 .woodpecker/   CI: tests, packages, publishing

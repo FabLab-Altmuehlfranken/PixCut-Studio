@@ -81,7 +81,9 @@ export const api = {
   patchAsset: (id: string, patch: { name?: string; folder?: string; settings?: AssetSettings; public?: boolean }) =>
     req<Asset>("PATCH", `/api/assets/${id}`, patch),
   deleteAsset: (id: string, force = false) => req("DELETE", `/api/assets/${id}${q({ force })}`),
-  duplicateAsset: (id: string, owner: string) => req<Asset>("POST", `/api/assets/${id}/duplicate${q({ owner })}`),
+  // copy_label: the word added to the copy's name, in the user's language
+  duplicateAsset: (id: string, owner: string, copy_label: string) =>
+    req<Asset>("POST", `/api/assets/${id}/duplicate${q({ owner, copy_label })}`),
   assetUsage: (id: string) => req<{ id: string; name: string; owner: string }[]>("GET", `/api/assets/${id}/usage`),
   cutline: (id: string, width: number) => req<CutPath>("GET", `/api/assets/${id}/cutline${q({ width: width.toFixed(1) })}`),
   previewCutline: (id: string, settings: AssetSettings, width_mm: number) =>
@@ -101,11 +103,14 @@ export const api = {
   updateDraft: (id: string, version: number, patch: { name?: string; sheet?: Sheet; owner?: string }) =>
     req<Draft>("PUT", `/api/drafts/${id}`, { version, ...patch }),
   deleteDraft: (id: string) => req("DELETE", `/api/drafts/${id}`),
-  duplicateDraft: (id: string, owner: string) => req<Draft>("POST", `/api/drafts/${id}/duplicate${q({ owner })}`),
-  importDraft: (file: File, owner: string) => {
+  duplicateDraft: (id: string, owner: string, copy_label: string) =>
+    req<Draft>("POST", `/api/drafts/${id}/duplicate${q({ owner, copy_label })}`),
+  /** Images from the file go to a subfolder of ``folder_label``. */
+  importDraft: (file: File, owner: string, folder_label: string) => {
     const form = new FormData();
     form.append("file", file, file.name);
     form.append("owner", owner);
+    form.append("folder_label", folder_label);
     return req<Draft>("POST", "/api/drafts/import", undefined, { form });
   },
 

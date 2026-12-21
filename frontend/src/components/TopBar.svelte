@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, LANGUAGES, t, type Lang } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
 
   let editingName = $state(false);
@@ -6,12 +7,12 @@
 
   const saveLabel = $derived(
     {
-      new: "Not saved yet",
-      saved: "Saved",
-      dirty: "Unsaved changes",
-      saving: "Saving…",
-      conflict: "Conflict",
-      error: "Save failed",
+      new: t("Not saved yet"),
+      saved: t("Saved"),
+      dirty: t("Unsaved changes"),
+      saving: t("Saving…"),
+      conflict: t("Conflict"),
+      error: t("Save failed"),
     }[studio.saveState],
   );
   const pending = $derived(studio.jobs.filter((j) => j.status === "pending").length);
@@ -29,18 +30,18 @@
 </script>
 
 <header class="topbar">
-  <button class="brand" onclick={() => (studio.dialog = "about")} title="About PixCut Studio and its source code">
+  <button class="brand" onclick={() => (studio.dialog = "about")} title={t("About PixCut Studio and its source code")}>
     ✂ {studio.info?.title ?? "PixCut Studio"}
   </button>
 
   <nav class="tabs">
-    <button class:active={studio.view === "editor"} onclick={() => studio.setView("editor")}>Editor</button>
+    <button class:active={studio.view === "editor"} onclick={() => studio.setView("editor")}>{t("Editor")}</button>
     <button class:active={studio.view === "queue"} onclick={() => studio.setView("queue")}>
-      Print queue {#if active}<span class="pill">{active}</span>{/if}
+      {t("Print queue")} {#if active}<span class="pill">{active}</span>{/if}
     </button>
     {#if studio.info?.staff_host}
       <button class:active={studio.view === "staff"} onclick={() => studio.setView("staff")}>
-        Staff {#if pending}<span class="pill warn">{pending}</span>{/if}
+        {t("Staff")} {#if pending}<span class="pill warn">{pending}</span>{/if}
       </button>
     {/if}
   </nav>
@@ -61,26 +62,35 @@
           }}
         />
       {:else}
-        <button class="draft-name" onclick={startRename} title="Rename this sheet">{studio.draftName} ✎</button>
+        <button class="draft-name" onclick={startRename} title={t("Rename this sheet")}>{studio.draftName} ✎</button>
       {/if}
       <span class="save {studio.saveState}">{saveLabel}</span>
       {#if studio.saveState === "conflict"}
-        <button class="small" onclick={() => studio.reloadDraft()}>Load theirs</button>
-        <button class="small primary" onclick={() => studio.saveAsCopy()}>Keep mine as copy</button>
+        <button class="small" onclick={() => studio.reloadDraft()}>{t("Load theirs")}</button>
+        <button class="small primary" onclick={() => studio.saveAsCopy()}>{t("Keep mine as copy")}</button>
       {/if}
     </div>
     <div class="actions">
-      <button class="icon" title="Undo (Ctrl+Z)" disabled={!studio.canUndo} onclick={() => studio.undo()}>↶</button>
-      <button class="icon" title="Redo (Ctrl+Shift+Z)" disabled={!studio.canRedo} onclick={() => studio.redo()}>↷</button>
-      <button onclick={() => studio.newDraft()}>New</button>
-      <button onclick={() => (studio.dialog = "drafts")}>Drafts…</button>
+      <button class="icon" title={t("Undo (Ctrl+Z)")} disabled={!studio.canUndo} onclick={() => studio.undo()}>↶</button>
+      <button class="icon" title={t("Redo (Ctrl+Shift+Z)")} disabled={!studio.canRedo} onclick={() => studio.redo()}>↷</button>
+      <button onclick={() => studio.newDraft()}>{t("New")}</button>
+      <button onclick={() => (studio.dialog = "drafts")}>{t("Drafts…")}</button>
     </div>
   {:else}
     <div class="spacer"></div>
   {/if}
 
-  <button class="user" onclick={() => (studio.dialog = "name")} title="Change your name">
-    👤 {studio.user || "Set your name"}
+  <select
+    class="lang"
+    aria-label={t("Language")}
+    title={t("Language")}
+    value={i18n.lang}
+    onchange={(e) => studio.setLanguage(e.currentTarget.value as Lang)}
+  >
+    {#each LANGUAGES as l (l.key)}<option value={l.key} lang={l.key}>{l.label}</option>{/each}
+  </select>
+  <button class="user" onclick={() => (studio.dialog = "name")} title={t("Change your name")}>
+    👤 {studio.user || t("Set your name")}
   </button>
 </header>
 
@@ -192,10 +202,24 @@
   .spacer {
     flex: 1;
   }
+  .lang {
+    background: #26324a;
+    color: #fff;
+    border-color: transparent;
+    border-radius: 7px;
+    min-height: 34px;
+  }
   .user {
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
     border-color: transparent;
     white-space: nowrap;
+  }
+  /* tablets and phones: use a second row instead of running off the screen */
+  @media (max-width: 1000px) {
+    .topbar {
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
   }
 </style>

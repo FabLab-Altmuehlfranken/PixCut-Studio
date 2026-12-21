@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, thumbUrl } from "../lib/api";
+  import { serverText, t, tn } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
   import type { Asset } from "../lib/types";
 
@@ -22,13 +23,13 @@
 
   async function upload(files: File[]) {
     if (!files.length) return;
-    studio.busy = `Uploading ${files.length} file(s)…`;
+    studio.busy = tn(files.length, "Uploading {n} file…", "Uploading {n} files…");
     try {
       const res = await api.upload(files, studio.folder ?? "", studio.user);
       const bad = res.filter((r) => !r.ok);
-      for (const r of bad) studio.toast(`${r.file}: ${r.error}`, "error", 8000);
+      for (const r of bad) studio.toast(`${r.file}: ${serverText(r.error)}`, "error", 8000);
       const ok = res.filter((r) => r.ok).length;
-      if (ok) studio.toast(`Uploaded ${ok} image(s).`, "ok");
+      if (ok) studio.toast(tn(ok, "Uploaded {n} image.", "Uploaded {n} images."), "ok");
       await studio.loadLibrary();
     } catch (e) {
       studio.error(e);
@@ -40,7 +41,7 @@
 
   async function newFolder() {
     const base = studio.folder ? `${studio.folder}/` : "";
-    const name = prompt("New folder name", "");
+    const name = prompt(t("New folder name"), "");
     if (!name) return;
     try {
       await api.createFolder(base + name);
@@ -52,7 +53,7 @@
   }
 
   async function renameFolder(path: string) {
-    const name = prompt("Rename folder", path);
+    const name = prompt(t("Rename folder"), path);
     if (!name || name === path) return;
     try {
       await api.renameFolder(path, name);
@@ -64,7 +65,7 @@
   }
 
   async function deleteFolder(path: string) {
-    if (!confirm(`Delete the empty folder "${path}"?`)) return;
+    if (!confirm(t("Delete the empty folder “{name}”?", { name: path }))) return;
     try {
       await api.deleteFolder(path);
       if (studio.folder === path) studio.folder = null;
@@ -76,7 +77,7 @@
 
   async function rename(a: Asset) {
     menuFor = null;
-    const name = prompt("Rename image", a.name);
+    const name = prompt(t("Rename image"), a.name);
     if (!name || name === a.name) return;
     try {
       await api.patchAsset(a.id, { name });
@@ -97,7 +98,7 @@
 
   async function moveTo(a: Asset) {
     menuFor = null;
-    const folder = prompt("Move to folder (empty = top level)", a.folder);
+    const folder = prompt(t("Move to folder (empty = top level)"), a.folder);
     if (folder === null) return;
     await move(a, folder);
   }
@@ -105,7 +106,7 @@
   async function duplicate(a: Asset) {
     menuFor = null;
     try {
-      await api.duplicateAsset(a.id, studio.user);
+      await api.duplicateAsset(a.id, studio.user, t("copy"));
       await studio.loadLibrary();
     } catch (e) {
       studio.error(e);
@@ -117,7 +118,7 @@
     try {
       await api.patchAsset(a.id, { public: pub });
       await studio.loadLibrary();
-      studio.toast(pub ? `“${a.name}” is now visible to everyone.` : `“${a.name}” is now private.`, "ok");
+      studio.toast(t(pub ? "“{name}” is now visible to everyone." : "“{name}” is now private.", { name: a.name }), "ok");
     } catch (e) {
       studio.error(e);
     }
@@ -127,8 +128,17 @@
     menuFor = null;
     const used = await api.assetUsage(a.id);
     const onSheet = studio.sheet.placements.some((p) => p.asset_id === a.id);
-    let msg = `Delete "${a.name}"?`;
-    if (used.length) msg += `\n\nIt is used in ${used.length} draft(s): ${used.map((d) => d.name).join(", ")}. Those stickers will disappear.`;
+    let msg = t("Delete “{name}”?", { name: a.name });
+    if (used.length) {
+      const names = used.map((d) => d.name).join(", ");
+      msg += "\n\n";
+      msg += tn(
+        used.length,
+        "It is used in {n} draft: {names}. Those stickers will disappear.",
+        "It is used in {n} drafts: {names}. Those stickers will disappear.",
+        { names },
+      );
+    }
     if (!confirm(msg)) return;
     try {
       await api.deleteAsset(a.id, true);
@@ -164,11 +174,11 @@
 
 <aside class="library panel">
   <header>
-    <h2>Library</h2>
+    <h2>{t("Library")}</h2>
     <div class="row">
-      <button class="primary small" onclick={() => fileInput?.click()} title="Upload images (PNG, JPEG, WebP, SVG…)">Upload</button>
+      <button class="primary small" onclick={() => fileInput?.click()} title={t("Upload images (PNG, JPEG, WebP, SVG…)")}>{t("Upload")}</button>
       {#if studio.info?.staff_host}
-        <button class="small" onclick={() => (studio.dialog = "usb")} title="Import from a USB stick">USB</button>
+        <button class="small" onclick={() => (studio.dialog = "usb")} title={t("Import from a USB stick")}>USB</button>
       {/if}
       <input
         bind:this={fileInput}
@@ -181,12 +191,12 @@
     </div>
   </header>
   {#if studio.info && !studio.info.kiosk}
-    <p class="privacy muted">🔒 Your uploads are private to this browser.</p>
+    <p class="privacy muted">🔒 {t("Your uploads are private to this browser.")}</p>
   {/if}
 
   <nav class="folders">
     <button class="folder" class:active={studio.folder === null} onclick={() => (studio.folder = null)}>
-      All images <span class="count">{studio.assets.length}</span>
+      {t("All images")} <span class="count">{studio.assets.length}</span>
     </button>
     <button
       class="folder"
@@ -197,7 +207,7 @@
       ondragleave={() => (dropFolder = null)}
       ondrop={(e) => onFolderDrop(e, "")}
     >
-      Unsorted <span class="count">{rootCount}</span>
+      {t("Unsorted")} <span class="count">{rootCount}</span>
     </button>
     {#each tree as f (f.path)}
       <div class="folder-row" style="padding-left: {f.depth * 14}px">
@@ -214,37 +224,37 @@
           📁 {f.label} <span class="count">{f.count}</span>
         </button>
         <span class="folder-actions">
-          <button class="icon tiny" title="Rename folder" onclick={() => renameFolder(f.path)}>✎</button>
+          <button class="icon tiny" title={t("Rename folder")} onclick={() => renameFolder(f.path)}>✎</button>
           {#if f.count === 0}
-            <button class="icon tiny" title="Delete folder" onclick={() => deleteFolder(f.path)}>×</button>
+            <button class="icon tiny" title={t("Delete folder")} onclick={() => deleteFolder(f.path)}>×</button>
           {/if}
         </span>
       </div>
     {/each}
-    <button class="ghost small new-folder" onclick={newFolder}>+ New folder</button>
+    <button class="ghost small new-folder" onclick={newFolder}>+ {t("New folder")}</button>
   </nav>
 
   <div class="search">
-    <input type="search" placeholder="Search images…" bind:value={studio.search} />
+    <input type="search" placeholder={t("Search images…")} bind:value={studio.search} />
   </div>
 
   <div class="grid">
     {#each visible as a (a.id)}
       <div class="tile" draggable="true" ondragstart={(e) => onDragStart(e, a)} role="listitem">
-        <button class="thumb" onclick={() => studio.addAssetAuto(a)} title="Add “{a.name}” to the sheet">
+        <button class="thumb" onclick={() => studio.addAssetAuto(a)} title={t("Add “{name}” to the sheet", { name: a.name })}>
           <img src={thumbUrl(a)} alt={a.name} loading="lazy" />
           {#if a.kind === "svg"}<span class="badge">SVG</span>{/if}
-          {#if a.file_cut}<span class="badge cutb" title="Has its own cutline">✂</span>{/if}
+          {#if a.file_cut}<span class="badge cutb" title={t("Has its own cutline")}>✂</span>{/if}
           {#if !a.public}
-            <span class="badge priv" title={studio.info?.kiosk ? "Private image of a visitor's browser" : "Private: only this browser can see it"}>🔒</span>
+            <span class="badge priv" title={t(studio.info?.kiosk ? "Private image of a visitor's browser" : "Private: only this browser can see it")}>🔒</span>
           {/if}
         </button>
         <div class="meta">
           <span class="name" title={a.name}>{a.name}</span>
-          <button class="icon tiny" title={a.editable ? "Image settings: background and cutline" : "Shared image: make your own copy to change it"} onclick={() => studio.editAsset(a)}>⚙</button>
+          <button class="icon tiny" title={t(a.editable ? "Image settings: background and cutline" : "Shared image: make your own copy to change it")} onclick={() => studio.editAsset(a)}>⚙</button>
           <button
             class="icon tiny"
-            title="More"
+            title={t("More")}
             onclick={(e) => {
               e.stopPropagation();
               menuFor = menuFor === a.id ? null : a.id;
@@ -253,26 +263,26 @@
         </div>
         {#if menuFor === a.id}
           <div class="menu" role="menu">
-            <button onclick={() => studio.addAssetAuto(a)}>Add to sheet</button>
+            <button onclick={() => studio.addAssetAuto(a)}>{t("Add to sheet")}</button>
             {#if a.editable}
-              <button onclick={() => studio.editAsset(a)}>Edit background / cutline…</button>
-              <button onclick={() => rename(a)}>Rename…</button>
-              <button onclick={() => moveTo(a)}>Move to folder…</button>
+              <button onclick={() => studio.editAsset(a)}>{t("Edit background / cutline…")}</button>
+              <button onclick={() => rename(a)}>{t("Rename…")}</button>
+              <button onclick={() => moveTo(a)}>{t("Move to folder…")}</button>
             {:else}
-              <button onclick={() => studio.editAsset(a)}>Make my own copy to edit…</button>
+              <button onclick={() => studio.editAsset(a)}>{t("Make my own copy to edit…")}</button>
             {/if}
-            <button onclick={() => duplicate(a)}>Duplicate</button>
+            <button onclick={() => duplicate(a)}>{t("Duplicate")}</button>
             {#if studio.info?.kiosk}
-              <button onclick={() => setPublic(a, !a.public)}>{a.public ? "Make private" : "Share with everyone"}</button>
+              <button onclick={() => setPublic(a, !a.public)}>{t(a.public ? "Make private" : "Share with everyone")}</button>
             {/if}
-            <a href="/api/assets/{a.id}/original" download>Download original</a>
-            {#if a.editable}<button class="danger" onclick={() => remove(a)}>Delete…</button>{/if}
+            <a href="/api/assets/{a.id}/original" download>{t("Download original")}</a>
+            {#if a.editable}<button class="danger" onclick={() => remove(a)}>{t("Delete…")}</button>{/if}
           </div>
         {/if}
       </div>
     {:else}
       <p class="muted empty">
-        {studio.search ? "No matching images." : "No images here yet. Upload some, or drop files onto the sheet."}
+        {t(studio.search ? "No matching images." : "No images here yet. Upload some, or drop files onto the sheet.")}
       </p>
     {/each}
   </div>

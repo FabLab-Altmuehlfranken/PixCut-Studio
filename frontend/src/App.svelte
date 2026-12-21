@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { serverText, t } from "./lib/i18n.svelte";
   import { studio } from "./lib/state.svelte";
+  import { jobMessage } from "./lib/jobs";
   import AssetEditor from "./components/AssetEditor.svelte";
   import Dialogs from "./components/Dialogs.svelte";
   import Inspector from "./components/Inspector.svelte";
@@ -16,7 +18,7 @@
   studio
     .init()
     .then(() => (ready = true))
-    .catch((e) => (failed = String(e)));
+    .catch((e) => (failed = e instanceof Error ? e.message : String(e)));
 
   // A job of mine changed state: tell me.
   let lastStates = new Map<string, string>();
@@ -24,10 +26,10 @@
     for (const j of studio.jobs.filter((j) => j.mine)) {
       const prev = lastStates.get(j.id);
       if (prev && prev !== j.status) {
-        if (j.status === "done") studio.toast(`“${j.name}” has been printed. Pick it up at the printer!`, "ok", 10000);
-        else if (j.status === "rejected") studio.toast(`“${j.name}” was rejected: ${j.message}`, "error", 12000);
-        else if (j.status === "failed") studio.toast(`“${j.name}” failed: ${j.message}`, "error", 12000);
-        else if (j.status === "queued") studio.toast(`“${j.name}” was approved and will print soon.`, "info", 6000);
+        if (j.status === "done") studio.toast(t("“{name}” has been printed. Pick it up at the printer!", { name: j.name }), "ok", 10000);
+        else if (j.status === "rejected") studio.toast(t("“{name}” was rejected: {reason}", { name: j.name, reason: jobMessage(j) }), "error", 12000);
+        else if (j.status === "failed") studio.toast(t("“{name}” failed: {reason}", { name: j.name, reason: jobMessage(j) }), "error", 12000);
+        else if (j.status === "queued") studio.toast(t("“{name}” was approved and will print soon.", { name: j.name }), "info", 6000);
       }
       lastStates.set(j.id, j.status);
     }
@@ -36,12 +38,12 @@
 
 {#if failed}
   <div class="fatal">
-    <h1>Cannot reach the PixCut server</h1>
-    <p>{failed}</p>
-    <button onclick={() => location.reload()}>Retry</button>
+    <h1>{t("Cannot reach the PixCut server")}</h1>
+    <p>{serverText(failed)}</p>
+    <button onclick={() => location.reload()}>{t("Retry")}</button>
   </div>
 {:else if !ready}
-  <div class="fatal"><p class="muted">Loading…</p></div>
+  <div class="fatal"><p class="muted">{t("Loading…")}</p></div>
 {:else}
   <div class="app">
     <TopBar />
@@ -68,8 +70,8 @@
     <div class="busy"><div class="spinner"></div>{studio.busy}</div>
   {/if}
   <div class="toasts" aria-live="polite">
-    {#each studio.toasts as t (t.id)}
-      <div class="toast {t.kind}">{t.text}</div>
+    {#each studio.toasts as toast (toast.id)}
+      <div class="toast {toast.kind}">{toast.text}</div>
     {/each}
   </div>
 {/if}

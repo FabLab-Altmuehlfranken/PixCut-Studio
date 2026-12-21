@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api";
+import { i18n, serverText, setLang, t, tn, type Lang } from "./i18n.svelte";
 import type { Asset, CutPath, Folder, Info, Issue, Job, Media, Placement, Sheet } from "./types";
 
 export type View = "editor" | "queue" | "staff";
@@ -19,11 +20,24 @@ const ADJECTIVES = ["Happy", "Sunny", "Brave", "Clever", "Cosy", "Curious", "Fuz
 const ANIMALS = ["Otter", "Badger", "Fox", "Owl", "Panda", "Koala", "Lynx", "Heron", "Gecko", "Puffin",
   "Walrus", "Beaver", "Falcon", "Moose", "Hedgehog", "Lemur", "Raven", "Squid", "Tapir", "Yak"];
 
+// German adjectives take the animal's gender: Flinker Fuchs, Flinke Eule, Flinkes Reh
+const ADJECTIVES_DE = ["Fröhlich", "Sonnig", "Mutig", "Schlau", "Gemütlich", "Neugierig", "Flauschig", "Sanft", "Lustig",
+  "Glücklich", "Flink", "Tapfer", "Still", "Schnell", "Glänzend", "Winzig", "Witzig", "Spritzig", "Munter", "Freundlich"];
+const ANIMALS_DE: [string, "er" | "e" | "es"][] = [["Otter", "er"], ["Dachs", "er"], ["Fuchs", "er"], ["Eule", "e"],
+  ["Panda", "er"], ["Koala", "er"], ["Luchs", "er"], ["Reiher", "er"], ["Gecko", "er"], ["Robbe", "e"], ["Walross", "es"],
+  ["Biber", "er"], ["Falke", "er"], ["Elch", "er"], ["Igel", "er"], ["Lemur", "er"], ["Rabe", "er"], ["Krake", "e"],
+  ["Reh", "es"], ["Eichhörnchen", "es"]];
+
 /** A friendly random display name. It is only a label: what you own is tied
  * to this browser by a secret cookie, not to the name. */
 export function randomName(): string {
   const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
-  return `${pick(ADJECTIVES)} ${pick(ANIMALS)} ${10 + Math.floor(Math.random() * 90)}`;
+  const number = 10 + Math.floor(Math.random() * 90);
+  if (i18n.lang === "de") {
+    const [animal, ending] = pick(ANIMALS_DE);
+    return `${pick(ADJECTIVES_DE)}${ending} ${animal} ${number}`;
+  }
+  return `${pick(ADJECTIVES)} ${pick(ANIMALS)} ${number}`;
 }
 
 function initialName(): string {
@@ -70,7 +84,7 @@ class Studio {
 
   // the sheet being edited
   draftId = $state<string | null>(null);
-  draftName = $state("Untitled sheet");
+  draftName = $state<string>(t("Untitled sheet"));
   draftOwner = $state("");
   draftVersion = $state(0);
   sheet = $state<Sheet>(emptySheet(null));
@@ -155,6 +169,13 @@ class Studio {
     }
   }
 
+  setLanguage(lang: Lang) {
+    // a sheet that is not saved yet and still has the default name follows the language
+    const unnamed = !this.draftId && this.draftName === t("Untitled sheet");
+    setLang(lang);
+    if (unnamed) this.draftName = t("Untitled sheet");
+  }
+
   setUser(name: string) {
     this.user = name.trim().slice(0, 64) || randomName();
     localStorage.setItem(LS_USER, this.user);
@@ -167,9 +188,9 @@ class Studio {
       this.editAssetId = a.id;
       return;
     }
-    if (!confirm(`“${a.name}” is shared with everyone, so only staff at the kiosk can change it.\n\nMake your own copy to edit? Stickers of it on this sheet will use your copy.`)) return;
+    if (!confirm(t("“{name}” is shared with everyone, so only staff at the kiosk can change it.\n\nMake your own copy to edit? Stickers of it on this sheet will use your copy.", { name: a.name }))) return;
     try {
-      const copy = await api.duplicateAsset(a.id, this.user);
+      const copy = await api.duplicateAsset(a.id, this.user, t("copy"));
       if (this.sheet.placements.some((p) => p.asset_id === a.id))
         this.mutate((s) => {
           for (const p of s.placements) if (p.asset_id === a.id) p.asset_id = copy.id;
@@ -188,8 +209,8 @@ class Studio {
   }
 
   error(e: unknown) {
-    const msg = e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e);
-    this.toast(msg, "error", 7000);
+    const msg = e instanceof Error ? e.message : String(e);
+    this.toast(serverText(msg), "error", 7000);
   }
 
   async refreshInfo() {
@@ -343,7 +364,7 @@ class Studio {
         }
       }
     });
-    this.toast(n ? `Resized ${n} sticker${n === 1 ? "" : "s"}.` : "All stickers already have this size.", "info");
+    this.toast(n ? tn(n, "Resized {n} sticker.", "Resized {n} stickers.") : t("All stickers already have this size."), "info");
   }
 
   addAsset(asset: Asset, at?: { x: number; y: number }): Placement {
@@ -380,7 +401,7 @@ class Studio {
         }, `add-${p.id}`);
         this.endCoalesce();
       } else {
-        this.toast("No free space left for this sticker; it was put in the middle.", "info");
+        this.toast(t("No free space left for this sticker; it was put in the middle."), "info");
       }
     } catch (e) {
       this.error(e);
@@ -412,7 +433,7 @@ class Studio {
   }
 
   async autoArrange(rotations: string, mode: "arrange" | "fill", selectionOnly: boolean) {
-    this.busy = mode === "fill" ? "Filling sheet…" : "Arranging…";
+    this.busy = mode === "fill" ? t("Filling sheet…") : t("Arranging…");
     try {
       const res = await api.arrange({
         sheet: this.sheet,
@@ -424,10 +445,18 @@ class Studio {
       this.mutate((s) => {
         s.placements = res.sheet.placements;
       });
-      if (mode === "fill") this.toast(res.added ? `Added ${res.added} stickers.` : "No more room on the sheet.", res.added ? "ok" : "info");
+      if (mode === "fill") this.toast(res.added ? tn(res.added, "Added {n} sticker.", "Added {n} stickers.") : t("No more room on the sheet."), res.added ? "ok" : "info");
       else if (res.unplaced.length)
-        this.toast(`${res.unplaced.length} sticker(s) did not fit and were moved below the sheet.`, "error", 7000);
-      else this.toast(`Arranged ${res.placed} stickers.`, "ok");
+        this.toast(
+          tn(
+            res.unplaced.length,
+            "{n} sticker did not fit and was moved below the sheet.",
+            "{n} stickers did not fit and were moved below the sheet.",
+          ),
+          "error",
+          7000,
+        );
+      else this.toast(tn(res.placed, "Arranged {n} sticker.", "Arranged {n} stickers."), "ok");
     } catch (e) {
       this.error(e);
     } finally {
@@ -489,7 +518,7 @@ class Studio {
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         this.saveState = "conflict";
-        this.toast("Someone else changed this draft. Reload it or save your version as a copy.", "error", 9000);
+        this.toast(t("Someone else changed this draft. Reload it or save your version as a copy."), "error", 9000);
       } else if (e instanceof ApiError && e.status === 404) {
         this.draftId = null;
         this.saveState = "dirty";
@@ -503,7 +532,7 @@ class Studio {
   }
 
   async rename(name: string) {
-    this.draftName = name.trim() || "Untitled sheet";
+    this.draftName = name.trim() || t("Untitled sheet");
     if (this.draftId) {
       this.saveState = "dirty";
       await this.save();
@@ -529,7 +558,7 @@ class Studio {
   async newDraft() {
     await this.flushPending();
     this.draftId = null;
-    this.draftName = "Untitled sheet";
+    this.draftName = t("Untitled sheet");
     this.draftOwner = this.user;
     this.draftVersion = 0;
     this.sheet = emptySheet(this.info);
@@ -544,7 +573,7 @@ class Studio {
   /** Resolve a save conflict by keeping the local version as a new draft. */
   async saveAsCopy() {
     this.draftId = null;
-    this.draftName = `${this.draftName} (copy)`;
+    this.draftName = t("{name} (copy)", { name: this.draftName });
     this.saveState = "dirty";
     await this.save();
   }
@@ -565,7 +594,7 @@ class Studio {
   // ------------------------------------------------------------------ printing
   async submit(note: string): Promise<Job | null> {
     await this.flushPending();
-    this.busy = "Preparing print files…";
+    this.busy = t("Preparing print files…");
     try {
       const job = await api.submitJob({
         sheet: $state.snapshot(this.sheet),

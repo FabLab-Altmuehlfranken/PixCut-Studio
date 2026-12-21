@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serverText, t } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
   import { api, thumbUrl } from "../lib/api";
   import type { Placement } from "../lib/types";
@@ -221,13 +222,13 @@
     }
     const files = [...(ev.dataTransfer?.files ?? [])];
     if (!files.length) return;
-    studio.busy = "Uploading…";
+    studio.busy = t("Uploading…");
     try {
       const res = await api.upload(files, studio.folder ?? "", studio.user);
       await studio.loadLibrary();
       for (const r of res) {
         if (r.ok && r.asset) studio.addAsset(r.asset, at);
-        else studio.toast(`${r.file}: ${r.error}`, "error");
+        else studio.toast(`${r.file}: ${serverText(r.error)}`, "error");
       }
     } catch (e) {
       studio.error(e);
@@ -292,7 +293,7 @@
   ondragleave={() => (dropHint = false)}
   ondrop={onDrop}
   role="application"
-  aria-label="Sticker sheet"
+  aria-label={t("Sticker sheet")}
 >
   <svg
     bind:this={svg}
@@ -319,7 +320,7 @@
       <rect class="safe" x={edge} y={edge} width={W - 2 * edge} height={H - 2 * edge} />
     {/if}
     {#if contentBottom > H + 1}
-      <text x={W / 2} y={H + 7} class="parked-label" text-anchor="middle">Not on the sheet: these stickers will not be printed</text>
+      <text x={W / 2} y={H + 7} class="parked-label" text-anchor="middle">{t("Not on the sheet: these stickers will not be printed")}</text>
     {/if}
 
     {#each studio.sheet.placements as p (p.id)}
@@ -335,7 +336,7 @@
         onpointerdown={(e) => onPlacementDown(e, p)}
         role="button"
         tabindex="-1"
-        aria-label={a?.name ?? "missing image"}
+        aria-label={a?.name ?? t("missing image")}
       >
         {#if a}
           <image href={thumbUrl(a, true)} x={-p.width / 2} y={-h / 2} width={p.width} height={h} preserveAspectRatio="none" />
@@ -369,7 +370,7 @@
             r={handleR}
             onpointerdown={(e) => onRotateDown(e, p)}
             role="slider"
-            aria-label="Rotate"
+            aria-label={t("Rotate")}
             aria-valuenow={p.rotation}
             tabindex="-1"
           />
@@ -381,7 +382,7 @@
             height={handleR * 2}
             onpointerdown={(e) => onScaleDown(e, p)}
             role="slider"
-            aria-label="Resize"
+            aria-label={t("Resize")}
             aria-valuenow={p.width}
             tabindex="-1"
           />
@@ -401,13 +402,13 @@
   </svg>
 
   <div class="zoom-bar">
-    <button class="icon" title="Zoom out" onclick={() => (zoom = Math.max(0.5, zoom / 1.25))}>−</button>
-    <button class="ghost small" title="Fit sheet" onclick={fit}>{Math.round(zoom * 100)}%</button>
-    <button class="icon" title="Zoom in" onclick={() => (zoom = Math.min(8, zoom * 1.25))}>+</button>
+    <button class="icon" title={t("Zoom out")} onclick={() => (zoom = Math.max(0.5, zoom / 1.25))}>−</button>
+    <button class="ghost small" title={t("Fit sheet")} onclick={fit}>{Math.round(zoom * 100)}%</button>
+    <button class="icon" title={t("Zoom in")} onclick={() => (zoom = Math.min(8, zoom * 1.25))}>+</button>
   </div>
   {#if !studio.sheet.placements.length}
     <div class="empty-hint">
-      <p><strong>Add stickers</strong> from the library on the left,<br />or drop image files here.</p>
+      <p><strong>{t("Add stickers")}</strong> {t("from the library on the left,")}<br />{t("or drop image files here.")}</p>
     </div>
   {/if}
 </div>

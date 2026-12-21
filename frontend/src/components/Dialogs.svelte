@@ -1,6 +1,7 @@
 <script lang="ts">
   // Small dialogs: your name, drafts browser, print preview, submit.
   import { api } from "../lib/api";
+  import { dateTime, serverText, t, tn } from "../lib/i18n.svelte";
   import { randomName, studio } from "../lib/state.svelte";
   import type { DraftSummary } from "../lib/types";
   import Modal from "./Modal.svelte";
@@ -29,13 +30,13 @@
 
   async function importDraft(files: FileList | null) {
     if (!files?.length) return;
-    studio.busy = "Importing…";
+    studio.busy = t("Importing…");
     try {
-      const d = await api.importDraft(files[0], studio.user);
+      const d = await api.importDraft(files[0], studio.user, t("Imported"));
       await studio.loadLibrary();
       await studio.openDraft(d.id);
       close();
-      studio.toast(`Imported “${d.name}”.`, "ok");
+      studio.toast(t("Imported “{name}”.", { name: d.name }), "ok");
     } catch (e) {
       studio.error(e);
     } finally {
@@ -44,14 +45,14 @@
   }
 
   async function removeDraft(d: DraftSummary) {
-    if (!confirm(`Delete the draft “${d.name}”?`)) return;
+    if (!confirm(t("Delete the draft “{name}”?", { name: d.name }))) return;
     await api.deleteDraft(d.id);
     if (d.id === studio.draftId) await studio.newDraft();
     await loadDrafts();
   }
 
   async function duplicateDraft(d: DraftSummary) {
-    const nd = await api.duplicateDraft(d.id, studio.user);
+    const nd = await api.duplicateDraft(d.id, studio.user, t("copy"));
     await studio.openDraft(nd.id);
     close();
   }
@@ -86,47 +87,44 @@
   $effect(() => {
     if (studio.dialog !== "submit") submitted = null;
   });
-
-  function fmt(t: number): string {
-    return new Date(t * 1000).toLocaleString();
-  }
 </script>
 
 {#if studio.dialog === "name"}
-  <Modal title="Your name" onclose={close}>
+  <Modal title={t("Your name")} onclose={close}>
     <p>
-      Staff see this name on your print jobs, so they know whose print it is. Other visitors never see it.
-      It's just a label: your private images and drafts belong to this browser, not to the name, so you can
-      change it any time.
+      {t(
+        "Staff see this name on your print jobs, so they know whose print it is. Other visitors never see it. It's just a label: your private images and drafts belong to this browser, not to the name, so you can change it any time.",
+      )}
     </p>
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="full"
       bind:value={nameValue}
-      placeholder="Your name"
+      placeholder={t("Your name")}
       maxlength="64"
       autofocus
       onkeydown={(e) => e.key === "Enter" && (studio.setUser(nameValue), close())}
     />
-    <button class="ghost small" onclick={() => (nameValue = randomName())}>🎲 Random name</button>
+    <button class="ghost small" onclick={() => (nameValue = randomName())}>🎲 {t("Random name")}</button>
     {#snippet footer()}
-      <button onclick={close}>Cancel</button>
-      <button class="primary" onclick={() => (studio.setUser(nameValue), close())}>Save</button>
+      <button onclick={close}>{t("Cancel")}</button>
+      <button class="primary" onclick={() => (studio.setUser(nameValue), close())}>{t("Save")}</button>
     {/snippet}
   </Modal>
 {:else if studio.dialog === "about"}
-  <Modal title="About PixCut Studio" onclose={close}>
+  <Modal title={t("About PixCut Studio")} onclose={close}>
     <p>
-      <strong>PixCut Studio</strong> {studio.info?.version} is a sticker sheet studio and print server for the
-      Liene PixCut S1.
+      <strong>PixCut Studio</strong> {studio.info?.version}
+      {t("is a sticker sheet studio and print server for the Liene PixCut S1.")}
     </p>
     <p>
-      It is free software under the
-      <strong>GNU Affero General Public License v3.0 or later</strong>: you may use, study, change and share it.
-      If you run a changed version for others, you must offer them its source code too.
+      {t("It is free software under the")}
+      <strong>GNU Affero General Public License v3.0 or later</strong>{t(
+        ": you may use, study, change and share it. If you run a changed version for others, you must offer them its source code too.",
+      )}
     </p>
     <p class="source">
-      Source code:
+      {t("Source code:")}
       {#if studio.info?.kiosk}
         <!-- at the kiosk a link would navigate the full-screen browser away from the app -->
         <code>{studio.info.source_url}</code>
@@ -135,103 +133,105 @@
       {/if}
     </p>
     <p class="muted small">
-      The printer protocol code is based on the MIT-licensed reference implementation by Dan Browder / Art Hax LLC.
+      {t(
+        "The printer protocol code is based on the MIT-licensed reference implementation by Dan Browder / Art Hax LLC.",
+      )}
     </p>
     {#snippet footer()}
-      <button class="primary" onclick={close}>Close</button>
+      <button class="primary" onclick={close}>{t("Close")}</button>
     {/snippet}
   </Modal>
 {:else if studio.dialog === "drafts"}
-  <Modal title="Drafts" wide onclose={close}>
+  <Modal title={t("Drafts")} wide onclose={close}>
     <div class="row between">
       {#if studio.info?.kiosk}
         <div class="seg">
-          <button class:on={draftFilter === "all"} onclick={() => (draftFilter = "all")}>All drafts</button>
-          <button class:on={draftFilter === "mine"} onclick={() => (draftFilter = "mine")}>Kiosk's own</button>
+          <button class:on={draftFilter === "all"} onclick={() => (draftFilter = "all")}>{t("All drafts")}</button>
+          <button class:on={draftFilter === "mine"} onclick={() => (draftFilter = "mine")}>{t("Kiosk's own")}</button>
         </div>
       {:else}
-        <p class="muted small">Your drafts are saved for this browser only. Export one to continue on another device.</p>
+        <p class="muted small">{t("Your drafts are saved for this browser only. Export one to continue on another device.")}</p>
       {/if}
       <div class="row">
-        <button onclick={() => importInput?.click()}>Import .pixcut…</button>
+        <button onclick={() => importInput?.click()}>{t("Import .pixcut…")}</button>
         <input bind:this={importInput} type="file" accept=".pixcut,application/zip" hidden onchange={(e) => importDraft(e.currentTarget.files)} />
       </div>
     </div>
     <table class="list">
-      <thead><tr><th>Name</th>{#if studio.info?.kiosk}<th>By</th>{/if}<th>Stickers</th><th>Last change</th><th></th></tr></thead>
+      <thead><tr><th>{t("Name")}</th>{#if studio.info?.kiosk}<th>{t("By")}</th>{/if}<th>{t("Stickers")}</th><th>{t("Last change")}</th><th></th></tr></thead>
       <tbody>
         {#each shownDrafts as d (d.id)}
           <tr class:current={d.id === studio.draftId}>
             <td><button class="link" onclick={() => studio.openDraft(d.id).then(close)}>{d.name}</button></td>
             {#if studio.info?.kiosk}<td>{d.owner || "—"}</td>{/if}
             <td>{d.count}</td>
-            <td>{fmt(d.updated_at)}</td>
+            <td>{dateTime(d.updated_at)}</td>
             <td class="row end">
-              <button class="small" onclick={() => studio.openDraft(d.id).then(close)}>Open</button>
-              <button class="small" onclick={() => duplicateDraft(d)}>Copy</button>
-              <a class="button small" href="/api/drafts/{d.id}/export" download>Export</a>
-              <button class="small danger" onclick={() => removeDraft(d)}>Delete</button>
+              <button class="small" onclick={() => studio.openDraft(d.id).then(close)}>{t("Open")}</button>
+              <button class="small" onclick={() => duplicateDraft(d)}>{t("Copy")}</button>
+              <a class="button small" href="/api/drafts/{d.id}/export" download>{t("Export")}</a>
+              <button class="small danger" onclick={() => removeDraft(d)}>{t("Delete")}</button>
             </td>
           </tr>
         {:else}
-          <tr><td colspan={studio.info?.kiosk ? 5 : 4} class="muted">No drafts yet. Sheets are saved automatically while you work.</td></tr>
+          <tr><td colspan={studio.info?.kiosk ? 5 : 4} class="muted">{t("No drafts yet. Sheets are saved automatically while you work.")}</td></tr>
         {/each}
       </tbody>
     </table>
   </Modal>
 {:else if studio.dialog === "preview"}
-  <Modal title="Print preview" wide onclose={close}>
+  <Modal title={t("Print preview")} wide onclose={close}>
     <div class="preview">
       {#if previewUrl}
-        <img src={previewUrl} alt="Print preview" />
+        <img src={previewUrl} alt={t("Print preview")} />
       {:else}
-        <p class="muted">Rendering…</p>
+        <p class="muted">{t("Rendering…")}</p>
       {/if}
     </div>
     {#snippet footer()}
-      <label class="check"><input type="checkbox" bind:checked={previewCut} /> Show cutlines</label>
+      <label class="check"><input type="checkbox" bind:checked={previewCut} /> {t("Show cutlines")}</label>
       <span class="spacer"></span>
-      <button onclick={close}>Close</button>
+      <button onclick={close}>{t("Close")}</button>
     {/snippet}
   </Modal>
 {:else if studio.dialog === "submit"}
-  <Modal title="Send to printer" onclose={close}>
+  <Modal title={t("Send to printer")} onclose={close}>
     {#if submitted}
-      <p class="ok big">✓ Your sheet is in the queue.</p>
+      <p class="ok big">✓ {t("Your sheet is in the queue.")}</p>
       {#if submitted.status === "pending"}
-        <p>A staff member will check and approve it, then it prints automatically. You can follow it in the print queue.</p>
+        <p>{t("A staff member will check and approve it, then it prints automatically. You can follow it in the print queue.")}</p>
       {:else}
-        <p>It will print as soon as the printer is free.</p>
+        <p>{t("It will print as soon as the printer is free.")}</p>
       {/if}
     {:else}
       <p>
-        <strong>{studio.draftName}</strong> · {studio.sheet.placements.length} stickers on {studio.media?.label}
+        <strong>{studio.draftName}</strong> · {tn(studio.sheet.placements.length, "{n} sticker on {media}", "{n} stickers on {media}", { media: serverText(studio.media?.label) })}
       </p>
       {#if studio.issues.some((i) => i.level === "warning")}
         <div class="warnbox">
-          {#each studio.issues.filter((i) => i.level === "warning") as i (i.code)}<div>⚠ {i.message}</div>{/each}
+          {#each studio.issues.filter((i) => i.level === "warning") as i (i.code)}<div>⚠ {serverText(i.message)}</div>{/each}
         </div>
       {/if}
       <label class="stack">
-        Your name
-        <input bind:value={studio.user} onchange={() => studio.setUser(studio.user)} placeholder="Shown to staff only" maxlength="64" />
+        {t("Your name")}
+        <input bind:value={studio.user} onchange={() => studio.setUser(studio.user)} placeholder={t("Shown to staff only")} maxlength="64" />
       </label>
       <label class="stack">
-        Note for the staff (optional)
-        <textarea bind:value={note} rows="2" maxlength="500" placeholder="e.g. glossy sticker paper please"></textarea>
+        {t("Note for the staff (optional)")}
+        <textarea bind:value={note} rows="2" maxlength="500" placeholder={t("e.g. glossy sticker paper please")}></textarea>
       </label>
       {#if studio.info?.require_approval}
-        <p class="muted">Prints are checked and approved by FabLab staff before they run.</p>
+        <p class="muted">{t("Prints are checked and approved by FabLab staff before they run.")}</p>
       {/if}
     {/if}
     {#snippet footer()}
       {#if submitted}
-        <button onclick={() => (close(), studio.setView("queue"))}>Open print queue</button>
-        <button class="primary" onclick={close}>Done</button>
+        <button onclick={() => (close(), studio.setView("queue"))}>{t("Open print queue")}</button>
+        <button class="primary" onclick={close}>{t("Done")}</button>
       {:else}
-        <button onclick={close}>Cancel</button>
+        <button onclick={close}>{t("Cancel")}</button>
         <button class="primary" disabled={!!studio.busy || !studio.user.trim()} onclick={submit}>
-          {studio.busy ?? "Send to printer"}
+          {studio.busy ?? t("Send to printer")}
         </button>
       {/if}
     {/snippet}
