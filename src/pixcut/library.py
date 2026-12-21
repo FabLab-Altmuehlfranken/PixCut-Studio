@@ -228,10 +228,11 @@ class Library:
             self.ensure_folder(folder, "" if public else owner_key)
         return self.require(asset_id), True
 
-    def duplicate(self, asset_id: str, owner: str = "", *, owner_key: str = "", public: bool = True) -> Dict[str, Any]:
+    def duplicate(self, asset_id: str, owner: str = "", *, owner_key: str = "", public: bool = True,
+                  copy_label: str = "copy") -> Dict[str, Any]:
         a = self.require(asset_id)
         data = self.original_path(a).read_bytes()
-        new, _ = self.add(f"{a['name']} copy.{a['ext']}", data, a["folder"], owner, a["settings"], dedupe=False,
+        new, _ = self.add(f"{a['name']} {copy_label}.{a['ext']}", data, a["folder"], owner, a["settings"], dedupe=False,
                           owner_key=owner_key, public=public)
         if a["has_cutfile"]:
             self.attach_cutfile(new["id"], self.cutfile_path(a).read_bytes())

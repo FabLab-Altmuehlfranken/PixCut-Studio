@@ -107,9 +107,9 @@ class Drafts:
     def delete(self, draft_id: str) -> None:
         self.db.execute("DELETE FROM drafts WHERE id=?", (draft_id,))
 
-    def duplicate(self, draft_id: str, owner: str, owner_key: str = "") -> Dict[str, Any]:
+    def duplicate(self, draft_id: str, owner: str, owner_key: str = "", copy_label: str = "copy") -> Dict[str, Any]:
         d = self.require(draft_id)
-        return self.create(f"{d['name']} copy", owner, Sheet.model_validate(d["sheet"]), owner_key)
+        return self.create(f"{d['name']} {copy_label}", owner, Sheet.model_validate(d["sheet"]), owner_key)
 
     # ------------------------------------------------------------------ export / import
     def export(self, draft_id: str, viewer: Optional[Viewer] = None) -> bytes:
@@ -141,7 +141,7 @@ class Drafts:
         return buf.getvalue()
 
     def import_(self, data: bytes, owner: str, folder: Optional[str] = None,
-                viewer: Optional[Viewer] = None) -> Dict[str, Any]:
+                viewer: Optional[Viewer] = None, folder_label: str = "Imported") -> Dict[str, Any]:
         """Import a .pixcut file. Its images become the importer's: public
         when imported at the kiosk, private to the browser otherwise.
         Identical images are reused only if the importer may see them."""
@@ -162,7 +162,7 @@ class Drafts:
                 raise LibraryError("unsupported draft format")
             sheet = Sheet.model_validate(manifest["sheet"])
             name = clean_name(manifest.get("name") or "Imported sheet")
-            target = folder if folder is not None else f"Imported/{_safe_folder(name)}"
+            target = folder if folder is not None else f"{folder_label}/{_safe_folder(name)}"
             id_map: Dict[str, str] = {}
             for meta in manifest.get("assets", []):
                 old = str(meta.get("id", ""))

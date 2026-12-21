@@ -1,3 +1,4 @@
+import type { Msg } from "./i18n.svelte";
 import type { BackgroundSettings, CutSettings } from "./types";
 
 // Mirrors the Python dataclass defaults (geometry/imaging.py, geometry/cutline.py).
@@ -28,13 +29,13 @@ export const CUT_DEFAULTS: CutSettings = {
   text_blocks: true,
 };
 
-export const CUT_PRESETS: { key: string; label: string; hint: string; values: Partial<CutSettings> }[] = [
+export const CUT_PRESETS: { key: string; label: Msg; hint: Msg; values: Partial<CutSettings> }[] = [
   { key: "tight", label: "Tight", hint: "Follows the artwork closely", values: { offset_mm: 0.75, rounding_mm: 1, smooth_mm: 0 } },
   { key: "smooth", label: "Smooth", hint: "Classic die-cut sticker look", values: { offset_mm: 1, rounding_mm: 4, smooth_mm: 4 } },
   { key: "bubble", label: "Very smooth", hint: "Soft bubble outline", values: { offset_mm: 2, rounding_mm: 8, smooth_mm: 8 } },
 ];
 
-export const SHAPES: { key: CutSettings["shape"]; label: string }[] = [
+export const SHAPES: { key: CutSettings["shape"]; label: Msg }[] = [
   { key: "contour", label: "Follow artwork" },
   { key: "convex", label: "Convex hull" },
   { key: "rounded_rect", label: "Rounded rectangle" },

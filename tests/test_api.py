@@ -196,6 +196,21 @@ def test_draft_versioning_and_export_import(env, tmp_path):
     assert remote.delete(f"/api/assets/{a['id']}", params={"force": True}).status_code == 200
 
 
+def test_names_of_copies_and_imports_follow_the_ui_language(env):
+    _, _, remote, _ = env
+    a = upload(remote)
+    d = remote.post("/api/drafts", json={"name": "Bogen", "sheet": make_sheet(a["id"], 1)}).json()
+    blob = remote.get(f"/api/drafts/{d['id']}/export").content
+    for path, name in ((f"/api/drafts/{d['id']}", d["name"]), (f"/api/assets/{a['id']}", a["name"])):
+        assert remote.post(f"{path}/duplicate").json()["name"] == f"{name} copy"
+        assert remote.post(f"{path}/duplicate", params={"copy_label": "Kopie"}).json()["name"] == f"{name} Kopie"
+        assert remote.post(f"{path}/duplicate", params={"copy_label": "a/b"}).status_code == 422
+    for x in remote.get("/api/assets").json():
+        remote.delete(f"/api/assets/{x['id']}", params={"force": True})
+    remote.post("/api/drafts/import", files={"file": ("x.pixcut", blob)}, data={"folder_label": "Importiert"})
+    assert [x["folder"] for x in remote.get("/api/assets", params={"recursive": True}).json()] == ["Importiert/Bogen"]
+
+
 def test_svg_with_cut_layer(env):
     _, _, remote, _ = env
     svg = b"""<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20">

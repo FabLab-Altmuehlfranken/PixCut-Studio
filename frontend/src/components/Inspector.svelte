@@ -1,5 +1,6 @@
 <script lang="ts">
   import { thumbUrl } from "../lib/api";
+  import { serverText, t, tn } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
 
   let rotations = $state<"none" | "90" | "free">("90");
@@ -51,7 +52,7 @@
   }
 
   function clearSheet() {
-    if (!studio.sheet.placements.length || !confirm("Remove all stickers from this sheet?")) return;
+    if (!studio.sheet.placements.length || !confirm(t("Remove all stickers from this sheet?"))) return;
     studio.mutate((s) => (s.placements = []));
   }
 
@@ -63,58 +64,58 @@
 <aside class="inspector panel">
   {#if sel.length}
     <section>
-      <h3>{sel.length === 1 ? "Sticker" : `${sel.length} stickers`}</h3>
+      <h3>{sel.length === 1 ? t("Sticker") : t("{n} stickers", { n: sel.length })}</h3>
       {#if one && asset}
         <div class="asset-head">
           <img src={thumbUrl(asset)} alt="" />
           <div>
             <div class="name">{asset.name}</div>
-            <button class="link" onclick={() => studio.editAsset(asset)}>Background &amp; cutline…</button>
+            <button class="link" onclick={() => studio.editAsset(asset)}>{t("Background & cutline…")}</button>
           </div>
         </div>
         <div class="fields">
-          <label>Width <span class="unit-input"><input type="number" step="0.5" min="5" value={one.width} onchange={(e) => setWidth(e.currentTarget.value)} /> mm</span></label>
-          <label>Height <span class="unit-input"><input type="number" step="0.5" min="5" value={(one.width * asset.aspect).toFixed(1)} onchange={(e) => setHeight(e.currentTarget.value)} /> mm</span></label>
+          <label>{t("Width")} <span class="unit-input"><input type="number" step="0.5" min="5" value={one.width} onchange={(e) => setWidth(e.currentTarget.value)} /> mm</span></label>
+          <label>{t("Height")} <span class="unit-input"><input type="number" step="0.5" min="5" value={(one.width * asset.aspect).toFixed(1)} onchange={(e) => setHeight(e.currentTarget.value)} /> mm</span></label>
           <label>X <span class="unit-input"><input type="number" step="0.5" value={one.x.toFixed(1)} onchange={(e) => setPos("x", e.currentTarget.value)} /> mm</span></label>
           <label>Y <span class="unit-input"><input type="number" step="0.5" value={one.y.toFixed(1)} onchange={(e) => setPos("y", e.currentTarget.value)} /> mm</span></label>
-          <label>Rotation <span class="unit-input"><input type="number" step="15" value={one.rotation} onchange={(e) => setRotation(e.currentTarget.value)} /> °</span></label>
+          <label>{t("Rotation")} <span class="unit-input"><input type="number" step="15" value={one.rotation} onchange={(e) => setRotation(e.currentTarget.value)} /> °</span></label>
         </div>
       {:else}
         <div class="fields">
-          <label>Scale <span class="unit-input"><input type="number" step="5" min="5" placeholder="100" onchange={(e) => setScalePercent(e.currentTarget.value)} /> % of default</span></label>
+          <label>{t("Scale")} <span class="unit-input"><input type="number" step="5" min="5" placeholder="100" onchange={(e) => setScalePercent(e.currentTarget.value)} /> {t("% of default")}</span></label>
           {#if sel.length > 1}
-            <label>Width <span class="unit-input"><input type="number" step="0.5" min="5" placeholder="mixed" onchange={(e) => setWidth(e.currentTarget.value)} /> mm</span></label>
+            <label>{t("Width")} <span class="unit-input"><input type="number" step="0.5" min="5" placeholder={t("mixed")} onchange={(e) => setWidth(e.currentTarget.value)} /> mm</span></label>
           {/if}
         </div>
       {/if}
       <div class="row wrap">
-        <button class="small" onclick={() => rotateBy(-90)} title="Rotate left (Shift+R)">⟲ 90°</button>
-        <button class="small" onclick={() => rotateBy(90)} title="Rotate right (R)">⟳ 90°</button>
-        <button class="small" onclick={() => studio.updateSelected((p) => (p.flip = !p.flip))} title="Mirror horizontally">⇋ Flip</button>
+        <button class="small" onclick={() => rotateBy(-90)} title={t("Rotate left (Shift+R)")}>⟲ 90°</button>
+        <button class="small" onclick={() => rotateBy(90)} title={t("Rotate right (R)")}>⟳ 90°</button>
+        <button class="small" onclick={() => studio.updateSelected((p) => (p.flip = !p.flip))} title={t("Mirror horizontally")}>⇋ {t("Flip")}</button>
         <button
           class="small"
           onclick={() => {
             const lock = !sel.every((p) => p.locked);
             studio.updateSelected((p) => (p.locked = lock));
           }}
-          title="Locked stickers stay put during auto-arrange"
+          title={t("Locked stickers stay put during auto-arrange")}
         >
-          {sel.every((p) => p.locked) ? "🔒 Unlock" : "🔓 Lock"}
+          {sel.every((p) => p.locked) ? `🔒 ${t("Unlock")}` : `🔓 ${t("Lock")}`}
         </button>
       </div>
       <div class="row wrap">
-        <button class="small" onclick={() => studio.duplicateSelected()} title="Ctrl+D">Duplicate</button>
-        <button class="small" onclick={() => studio.bringToFront()}>To front</button>
-        <button class="small danger" onclick={() => studio.removeSelected()} title="Delete">Remove</button>
+        <button class="small" onclick={() => studio.duplicateSelected()} title={t("Ctrl+D")}>{t("Duplicate")}</button>
+        <button class="small" onclick={() => studio.bringToFront()}>{t("To front")}</button>
+        <button class="small danger" onclick={() => studio.removeSelected()} title={t("Delete key")}>{t("Remove")}</button>
       </div>
     </section>
   {/if}
 
   <section>
-    <h3>Sheet</h3>
+    <h3>{t("Sheet")}</h3>
     <div class="fields">
       <label
-        >Paper
+        >{t("Paper")}
         <select
           value={studio.sheet.media}
           onchange={(e) => {
@@ -123,12 +124,12 @@
           }}
         >
           {#each studio.info?.media ?? [] as m (m.key)}
-            <option value={m.key}>{m.label}</option>
+            <option value={m.key}>{serverText(m.label)}</option>
           {/each}
         </select>
       </label>
       <label
-        >Gap between stickers
+        >{t("Gap between stickers")}
         <span class="unit-input"
           ><input
             type="number"
@@ -143,16 +144,16 @@
           /> mm</span
         >
       </label>
-      <label title="Stickers added to this sheet get this size; either value alone fixes width or height, both make stickers fit inside"
-        >Sticker size
+      <label title={t("Stickers added to this sheet get this size; either value alone fixes width or height, both make stickers fit inside")}
+        >{t("Sticker size")}
         <span class="size-pair">
           <input
             type="number"
             min="5"
             max="180"
             step="1"
-            placeholder="width"
-            aria-label="Maximum sticker width in mm"
+            placeholder={t("width")}
+            aria-label={t("Maximum sticker width in mm")}
             value={studio.sheet.sticker_max_width_mm ?? ""}
             onchange={(e) => {
               const n = num(e.currentTarget.value);
@@ -165,8 +166,8 @@
             min="5"
             max="180"
             step="1"
-            placeholder="height"
-            aria-label="Maximum sticker height in mm"
+            placeholder={t("height")}
+            aria-label={t("Maximum sticker height in mm")}
             value={studio.sheet.sticker_max_height_mm ?? ""}
             onchange={(e) => {
               const n = num(e.currentTarget.value);
@@ -179,27 +180,27 @@
       {#if studio.sheet.sticker_max_width_mm || studio.sheet.sticker_max_height_mm}
         <div class="size-hint">
           <span class="muted"
-            >New stickers get this size{studio.sheet.sticker_max_width_mm && studio.sheet.sticker_max_height_mm
-              ? " (fitted inside both)"
-              : ""}.</span
+            >{studio.sheet.sticker_max_width_mm && studio.sheet.sticker_max_height_mm
+              ? t("New stickers get this size (fitted inside both).")
+              : t("New stickers get this size.")}</span
           >
           <span class="row">
             <button
               class="small"
               disabled={!studio.sheet.placements.length}
               onclick={() => studio.applySheetSize(studio.selection.length > 0)}
-              >Apply to {studio.selection.length ? "selected" : "all"}</button
+              >{studio.selection.length ? t("Apply to selected") : t("Apply to all")}</button
             >
             <button
               class="ghost small"
               onclick={() => studio.mutate((s) => ((s.sticker_max_width_mm = null), (s.sticker_max_height_mm = null)))}
-              >Clear</button
+              >{t("Clear")}</button
             >
           </span>
         </div>
       {/if}
       <label
-        >Sheet colour
+        >{t("Sheet colour")}
         <span class="row">
           <input
             type="color"
@@ -209,20 +210,20 @@
               studio.mutate((s) => (s.background = v === "#ffffff" ? null : v));
             }}
           />
-          {#if studio.sheet.background}<button class="ghost small" onclick={() => studio.mutate((s) => (s.background = null))}>white</button>{/if}
+          {#if studio.sheet.background}<button class="ghost small" onclick={() => studio.mutate((s) => (s.background = null))}>{t("white")}</button>{/if}
         </span>
       </label>
     </div>
   </section>
 
   <section>
-    <h3>Arrange</h3>
+    <h3>{t("Arrange")}</h3>
     <label class="inline">
-      Rotation
+      {t("Rotation")}
       <select bind:value={rotations}>
-        <option value="none">Keep rotation</option>
-        <option value="90">90° steps</option>
-        <option value="free">Free (15° steps, slower)</option>
+        <option value="none">{t("Keep rotation")}</option>
+        <option value="90">{t("90° steps")}</option>
+        <option value="free">{t("Free (15° steps, slower)")}</option>
       </select>
     </label>
     <div class="col">
@@ -230,48 +231,48 @@
         class="primary"
         disabled={!studio.sheet.placements.length || !!studio.busy}
         onclick={() => studio.autoArrange(rotations, "arrange", sel.length > 0)}
-        title="Pack the stickers as densely as possible. Locked stickers stay where they are."
+        title={t("Pack the stickers as densely as possible. Locked stickers stay where they are.")}
       >
-        ✨ Auto-arrange {sel.length ? "selected" : "all"}
+        ✨ {sel.length ? t("Auto-arrange selected") : t("Auto-arrange all")}
       </button>
       <button
         disabled={!studio.sheet.placements.length || !!studio.busy}
         onclick={() => studio.autoArrange(rotations, "fill", sel.length > 0)}
-        title="Add copies into the remaining free space"
+        title={t("Add copies into the remaining free space")}
       >
-        Fill sheet with copies of {sel.length ? "selected" : "all"}
+        {sel.length ? t("Fill sheet with copies of selected") : t("Fill sheet with copies of all")}
       </button>
-      <button class="ghost small" disabled={!studio.sheet.placements.length} onclick={clearSheet}>Clear sheet</button>
+      <button class="ghost small" disabled={!studio.sheet.placements.length} onclick={clearSheet}>{t("Clear sheet")}</button>
     </div>
   </section>
 
   <section>
     <h3>
-      Check
-      <span class="count">{studio.sheet.placements.length} sticker{studio.sheet.placements.length === 1 ? "" : "s"}</span>
+      {t("Check")}
+      <span class="count">{tn(studio.sheet.placements.length, "{n} sticker", "{n} stickers")}</span>
     </h3>
     {#if !studio.sheet.placements.length}
-      <p class="muted">Nothing on the sheet yet.</p>
+      <p class="muted">{t("Nothing on the sheet yet.")}</p>
     {:else if !studio.issues.length}
-      <p class="ok">✓ Ready to print</p>
+      <p class="ok">✓ {t("Ready to print")}</p>
     {/if}
     {#each [...errors, ...warnings] as i (i.code)}
       <button class="issue {i.level}" onclick={() => selectIssue(i.placements)}>
         <span>{i.level === "error" ? "⛔" : "⚠"}</span>
-        <span>{i.message}{i.placements.length ? ` (${i.placements.length})` : ""}</span>
+        <span>{serverText(i.message)}{i.placements.length ? ` (${i.placements.length})` : ""}</span>
       </button>
     {/each}
   </section>
 
   <section class="print">
-    <button disabled={!studio.sheet.placements.length} onclick={() => (studio.dialog = "preview")}>👁 Preview print</button>
+    <button disabled={!studio.sheet.placements.length} onclick={() => (studio.dialog = "preview")}>👁 {t("Preview print")}</button>
     <button
       class="primary big"
       disabled={!studio.sheet.placements.length || errors.length > 0 || !!studio.busy}
       onclick={() => (studio.dialog = "submit")}
-      title={errors.length ? "Fix the problems above first" : ""}
+      title={errors.length ? t("Fix the problems above first") : ""}
     >
-      🖨 Send to printer…
+      🖨 {t("Send to printer…")}
     </button>
   </section>
 </aside>

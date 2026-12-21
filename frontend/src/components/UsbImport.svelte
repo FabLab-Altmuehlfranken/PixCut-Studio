@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from "../lib/api";
+  import { num, serverText, t, tn } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
   import Modal from "./Modal.svelte";
 
@@ -46,12 +47,12 @@
   const files = $derived(entries.filter((e) => !e.dir));
 
   async function doImport() {
-    studio.busy = "Importing…";
+    studio.busy = t("Importing…");
     try {
       const res = await api.importRemovable([...picked], folder, studio.user);
       const bad = res.filter((r) => !r.ok);
-      bad.forEach((r) => studio.toast(`${r.file}: ${r.error}`, "error"));
-      studio.toast(`Imported ${res.length - bad.length} image(s).`, "ok");
+      bad.forEach((r) => studio.toast(`${r.file}: ${serverText(r.error)}`, "error"));
+      studio.toast(tn(res.length - bad.length, "Imported {n} image.", "Imported {n} images."), "ok");
       await studio.loadLibrary();
       studio.dialog = null;
     } catch (e) {
@@ -62,24 +63,24 @@
   }
 </script>
 
-<Modal title="Import from USB stick" wide onclose={() => (studio.dialog = null)}>
+<Modal title={t("Import from USB stick")} wide onclose={() => (studio.dialog = null)}>
   <div class="row between">
     <div class="row">
-      {#if path}<button class="small" onclick={back}>← Back</button>{/if}
-      <span class="muted">{path ?? "Plugged-in drives"}</span>
+      {#if path}<button class="small" onclick={back}>← {t("Back")}</button>{/if}
+      <span class="muted">{path ?? t("Plugged-in drives")}</span>
     </div>
     <div class="row">
       {#if files.length}
-        <button class="small ghost" onclick={() => (picked = new Set(files.map((f) => f.path)))}>Select all images</button>
+        <button class="small ghost" onclick={() => (picked = new Set(files.map((f) => f.path)))}>{t("Select all images")}</button>
       {/if}
-      <button class="small ghost" onclick={() => open(path)}>Refresh</button>
+      <button class="small ghost" onclick={() => open(path)}>{t("Refresh")}</button>
     </div>
   </div>
   <div class="browser">
     {#if loading}
-      <p class="muted">Loading…</p>
+      <p class="muted">{t("Loading…")}</p>
     {:else if !entries.length}
-      <p class="muted">{path ? "No images in this folder." : "No USB stick found. Plug one in and press Refresh."}</p>
+      <p class="muted">{t(path ? "No images in this folder." : "No USB stick found. Plug one in and press Refresh.")}</p>
     {/if}
     {#each entries as e (e.path)}
       {#if e.dir || !path}
@@ -87,16 +88,16 @@
       {:else}
         <label class="entry" class:on={picked.has(e.path)}>
           <input type="checkbox" checked={picked.has(e.path)} onchange={() => toggle(e.path)} />
-          🖼 {e.name} <span class="muted">{((e.size ?? 0) / 1024).toFixed(0)} KB</span>
+          🖼 {e.name} <span class="muted">{num((e.size ?? 0) / 1024, 0)} KB</span>
         </label>
       {/if}
     {/each}
   </div>
   {#snippet footer()}
-    <label class="row">Into folder <input bind:value={folder} placeholder="(top level)" /></label>
+    <label class="row">{t("Into folder")} <input bind:value={folder} placeholder={t("(top level)")} /></label>
     <span class="spacer"></span>
-    <button onclick={() => (studio.dialog = null)}>Cancel</button>
-    <button class="primary" disabled={!picked.size || !!studio.busy} onclick={doImport}>Import {picked.size || ""}</button>
+    <button onclick={() => (studio.dialog = null)}>{t("Cancel")}</button>
+    <button class="primary" disabled={!picked.size || !!studio.busy} onclick={doImport}>{picked.size ? t("Import {n}", { n: picked.size }) : t("Import")}</button>
   {/snippet}
 </Modal>
 

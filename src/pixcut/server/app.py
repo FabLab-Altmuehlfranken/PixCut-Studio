@@ -37,6 +37,9 @@ ID_COOKIE_MAX_AGE = 5 * 365 * 24 * 3600
 _KEY_RE = re.compile(r"[0-9a-f]{32}")
 _ID_RE = re.compile(r"[0-9a-f]{32}")  # asset / draft ids (uuid4 hex)
 
+# Words the UI adds to names of copies and imports, in the user's language.
+_LABEL = {"max_length": 20, "pattern": r"^[\w ()-]+$"}
+
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg"}
@@ -437,11 +440,13 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         return bumped({"status": "deleted"})
 
     @app.post("/api/assets/{asset_id}/duplicate")
-    def asset_duplicate(request: Request, asset_id: str, owner: str = "") -> Dict[str, Any]:
+    def asset_duplicate(request: Request, asset_id: str, owner: str = "",
+                        copy_label: str = Query("copy", **_LABEL)) -> Dict[str, Any]:
         """A copy for the caller: public at the kiosk, otherwise private."""
         v = viewer(request)
         asset_or_404(asset_id, v)
-        a = CPU.run(lambda: studio.library.duplicate(asset_id, owner, owner_key=v.key, public=v.kiosk))
+        a = CPU.run(lambda: studio.library.duplicate(asset_id, owner, owner_key=v.key, public=v.kiosk,
+                                                      copy_label=copy_label))
         return bumped(studio.library.public(a, v))
 
     @app.get("/api/assets/{asset_id}/usage")
@@ -618,10 +623,11 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         return bumped({"status": "deleted"})
 
     @app.post("/api/drafts/{draft_id}/duplicate")
-    def draft_duplicate(request: Request, draft_id: str, owner: str = "") -> Dict[str, Any]:
+    def draft_duplicate(request: Request, draft_id: str, owner: str = "",
+                        copy_label: str = Query("copy", **_LABEL)) -> Dict[str, Any]:
         v = viewer(request)
         draft_or_404(draft_id, v)
-        return bumped(draft_out(studio.drafts.duplicate(draft_id, owner, v.key), v))
+        return bumped(draft_out(studio.drafts.duplicate(draft_id, owner, v.key, copy_label), v))
 
     @app.get("/api/drafts/{draft_id}/export")
     def draft_export(request: Request, draft_id: str) -> Response:
@@ -633,11 +639,13 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
                         headers={"Content-Disposition": f'attachment; filename="{safe}.pixcut"'})
 
     @app.post("/api/drafts/import")
-    async def draft_import(request: Request, file: UploadFile = File(...), owner: str = Form("")) -> Dict[str, Any]:
+    async def draft_import(request: Request, file: UploadFile = File(...), owner: str = Form(""),
+                           folder_label: str = Form("Imported", **_LABEL)) -> Dict[str, Any]:
         v = viewer(request)
         data = await read_upload(file)
         try:
-            d = await asyncio.to_thread(lambda: CPU.run(lambda: studio.drafts.import_(data, owner, viewer=v)))
+            d = await asyncio.to_thread(lambda: CPU.run(lambda: studio.drafts.import_(data, owner, viewer=v,
+                                                                                         folder_label=folder_label)))
         except (LibraryError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from None
         return bumped(draft_out(d, v))

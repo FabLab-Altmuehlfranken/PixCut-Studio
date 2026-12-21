@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { STATUS_LABEL } from "../lib/jobs";
+  import { dateTime, num, serverText, t, tn } from "../lib/i18n.svelte";
+  import { jobMessage, STATUS_LABEL } from "../lib/jobs";
   import { studio } from "../lib/state.svelte";
   import type { Job, PrinterStatus, StudioSettings } from "../lib/types";
 
@@ -24,7 +25,7 @@
     try {
       if (!studio.info?.pin_set) {
         if (pin.length < 4 || pin !== pin2) {
-          studio.toast("PINs must match and have at least 4 digits.", "error");
+          studio.toast(t("PINs must match and have at least 4 digits."), "error");
           return;
         }
         await api.setupPin(pin);
@@ -52,7 +53,7 @@
     if (!staff) return;
     let timer = setTimeout(expire, IDLE_LOGOUT_MS);
     function expire() {
-      studio.toast("Logged out of the staff pages after 3 minutes without activity.");
+      studio.toast(t("Logged out of the staff pages after 3 minutes without activity."));
       void logout();
     }
     function bump() {
@@ -103,10 +104,17 @@
     }
   }
 
+  function mediaLabel(key: string): string {
+    return serverText(studio.info?.media.find((m) => m.key === key)?.label ?? key);
+  }
+
   function reject(j: Job) {
-    const reason = prompt(`Reason for rejecting “${j.name}” (shown to ${j.owner || "the submitter"}):`, "");
+    const reason = prompt(
+      t("Reason for rejecting “{name}” (shown to {owner}):", { name: j.name, owner: j.owner || t("the submitter") }),
+      "",
+    );
     if (reason === null) return;
-    void act(() => api.rejectJob(j.id, reason), "Job rejected.");
+    void act(() => api.rejectJob(j.id, reason), t("Job rejected."));
   }
 
   async function saveSettings() {
@@ -114,7 +122,7 @@
     try {
       settings = await api.saveSettings($state.snapshot(settings));
       await studio.refreshInfo();
-      studio.toast("Settings saved.", "ok");
+      studio.toast(t("Settings saved."), "ok");
     } catch (e) {
       studio.error(e);
     }
@@ -124,81 +132,88 @@
     try {
       await api.changePin(pinOld, pinNew);
       pinOld = pinNew = "";
-      studio.toast("PIN changed.", "ok");
+      studio.toast(t("PIN changed."), "ok");
     } catch (e) {
       studio.error(e);
     }
   }
 
-  function time(t: number | null): string {
-    return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "";
+  function time(seconds: number | null): string {
+    return seconds ? dateTime(seconds, { dateStyle: "short", timeStyle: "short" }) : "";
   }
 </script>
 
 <div class="page">
   {#if !studio.info?.staff_host}
-    <p class="muted">Staff functions are only available at the kiosk itself.</p>
+    <p class="muted">{t("Staff functions are only available at the kiosk itself.")}</p>
   {:else if !staff}
     <div class="login">
-      <h2>{studio.info?.pin_set ? "Staff login" : "Set up the staff PIN"}</h2>
+      <h2>{t(studio.info?.pin_set ? "Staff login" : "Set up the staff PIN")}</h2>
       {#if !studio.info?.pin_set}
-        <p class="muted">Choose a PIN for FabLab staff. It is needed to approve prints and change settings.</p>
+        <p class="muted">{t("Choose a PIN for FabLab staff. It is needed to approve prints and change settings.")}</p>
       {/if}
       <!-- svelte-ignore a11y_autofocus -->
-      <input type="password" inputmode="numeric" placeholder="PIN" bind:value={pin} autofocus onkeydown={(e) => e.key === "Enter" && login()} />
+      <input type="password" inputmode="numeric" placeholder={t("PIN")} bind:value={pin} autofocus onkeydown={(e) => e.key === "Enter" && login()} />
       {#if !studio.info?.pin_set}
-        <input type="password" inputmode="numeric" placeholder="Repeat PIN" bind:value={pin2} onkeydown={(e) => e.key === "Enter" && login()} />
+        <input type="password" inputmode="numeric" placeholder={t("Repeat PIN")} bind:value={pin2} onkeydown={(e) => e.key === "Enter" && login()} />
       {/if}
-      <button class="primary" disabled={loggingIn || pin.length < 4} onclick={login}>{studio.info?.pin_set ? "Log in" : "Set PIN"}</button>
+      <button class="primary" disabled={loggingIn || pin.length < 4} onclick={login}>{t(studio.info?.pin_set ? "Log in" : "Set PIN")}</button>
     </div>
   {:else}
     <div class="head">
       <div class="printer-card {printer?.state ?? 'unknown'}">
         <div class="dot"></div>
         <div>
-          <div class="pname">{printer?.label ?? "…"}{printer?.simulated ? "" : ""}</div>
-          <div class="muted small">{printer?.detail ?? printer?.alerts ?? printer?.sub_state ?? ""}</div>
+          <div class="pname">{printer ? serverText(printer.label) : "…"}</div>
+          <div class="muted small">{serverText(printer?.detail ?? printer?.alerts ?? printer?.sub_state)}</div>
         </div>
       </div>
       <nav class="seg">
-        <button class:on={tab === "approve"} onclick={() => (tab = "approve")}>To approve ({pending.length})</button>
-        <button class:on={tab === "queue"} onclick={() => (tab = "queue")}>Queue &amp; history</button>
-        <button class:on={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
+        <button class:on={tab === "approve"} onclick={() => (tab = "approve")}>{t("To approve ({n})", { n: pending.length })}</button>
+        <button class:on={tab === "queue"} onclick={() => (tab = "queue")}>{t("Queue & history")}</button>
+        <button class:on={tab === "settings"} onclick={() => (tab = "settings")}>{t("Settings")}</button>
       </nav>
-      <button class="ghost" onclick={logout}>Log out</button>
+      <button class="ghost" onclick={logout}>{t("Log out")}</button>
     </div>
 
     {#if tab === "approve"}
       {#if !pending.length}
-        <p class="muted">No jobs waiting for approval.</p>
+        <p class="muted">{t("No jobs waiting for approval.")}</p>
       {/if}
       {#each pending as j (j.id)}
         {@const errs = j.issues.filter((i) => i.level === "error")}
         {@const warns = j.issues.filter((i) => i.level === "warning")}
         <div class="approval">
-          <button class="shot" onclick={() => (zoomJob = j.id)} title="Enlarge">
-            <img src="/api/jobs/{j.id}/preview.png" alt="Print preview with cut paths" />
+          <button class="shot" onclick={() => (zoomJob = j.id)} title={t("Enlarge")}>
+            <img src="/api/jobs/{j.id}/preview.png" alt={t("Print preview with cut paths")} />
           </button>
           <div class="details">
             <h3>{j.name}</h3>
-            <div>By <strong>{j.owner || "anonymous"}</strong> · {time(j.created_at)} · {j.count} stickers · {j.media}</div>
+            <div>{t("By")} <strong>{j.owner || t("anonymous")}</strong> · {time(j.created_at)} · {tn(j.count, "{n} sticker", "{n} stickers")} · {mediaLabel(j.media)}</div>
             {#if j.note}<div class="note">“{j.note}”</div>{/if}
             <ul class="facts">
               {#if j.cut}
-                <li class:bad={!j.cut.ok}>Cut file check: {j.cut.ok ? "passed" : "FAILED"}</li>
-                <li>{j.cut.paths} cut paths · {(j.cut.cut_length_mm / 1000).toFixed(2)} m total · knife pressure {j.cut.kp_values.join(", ")}</li>
-                {#each j.cut.errors as e}<li class="bad">{e}</li>{/each}
+                <li class:bad={!j.cut.ok}>{t(j.cut.ok ? "Cut file check: passed" : "Cut file check: FAILED")}</li>
+                <li>
+                  {tn(
+                    j.cut.paths,
+                    "{n} cut path · {length} m total · knife pressure {kp}",
+                    "{n} cut paths · {length} m total · knife pressure {kp}",
+                    { length: num(j.cut.cut_length_mm / 1000, 2), kp: j.cut.kp_values.join(", ") },
+                  )}
+                </li>
+                {#each j.cut.errors as e}<li class="bad">{serverText(e)}</li>{/each}
               {:else}
-                <li>Print only (no cutting)</li>
+                <li>{t("Print only (no cutting)")}</li>
               {/if}
-              <li>Print file {(j.jpeg_bytes / 1024).toFixed(0)} KB</li>
-              {#each errs as i}<li class="bad">⛔ {i.message}</li>{/each}
-              {#each warns as i}<li class="warn">⚠ {i.message}</li>{/each}
+              <li>{t("Print file {kb} KB", { kb: num(j.jpeg_bytes / 1024, 0) })}</li>
+              {#each errs as i}<li class="bad">⛔ {serverText(i.message)}</li>{/each}
+              {#each warns as i}<li class="warn">⚠ {serverText(i.message)}</li>{/each}
             </ul>
-            <p class="muted small">The red lines in the preview are drawn from the actual cut file that will be sent to the printer.</p>
+            <p class="muted small">{t("The red lines in the preview are drawn from the actual cut file that will be sent to the printer.")}</p>
             <div class="row">
-              <button class="primary" disabled={!!j.cut && !j.cut.ok} onclick={() => act(() => api.approveJob(j.id), "Approved, it will print next.")}>✓ Approve &amp; print</button>
-              <button class="danger" onclick={() => reject(j)}>Reject…</button>
+              <button class="primary" disabled={!!j.cut && !j.cut.ok} onclick={() => act(() => api.approveJob(j.id), t("Approved, it will print next."))}>✓ {t("Approve & print")}</button>
+              <button class="danger" onclick={() => reject(j)}>{t("Reject…")}</button>
               <a class="button ghost small" href="/api/jobs/{j.id}/files/print.jpg" target="_blank">print.jpg</a>
               {#if j.cut}<a class="button ghost small" href="/api/jobs/{j.id}/files/cut.plt" target="_blank">cut.plt</a>{/if}
             </div>
@@ -207,7 +222,7 @@
       {/each}
     {:else if tab === "queue"}
       <table class="list">
-        <thead><tr><th>Sheet</th><th>By</th><th>Status</th><th>Message</th><th>Submitted</th><th></th></tr></thead>
+        <thead><tr><th>{t("Sheet")}</th><th>{t("By")}</th><th>{t("Status")}</th><th>{t("Message")}</th><th>{t("Submitted")}</th><th></th></tr></thead>
         <tbody>
           {#each [...queue, ...history] as j (j.id)}
             <tr>
@@ -216,59 +231,59 @@
                 {#if j.note}<div class="note small">“{j.note}”</div>{/if}
               </td>
               <td>{j.owner || "—"}</td>
-              <td><span class="badge {j.status}">{STATUS_LABEL[j.status]}</span></td>
-              <td class="small">{j.message}</td>
+              <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span></td>
+              <td class="small">{jobMessage(j)}</td>
               <td class="small">{time(j.created_at)}</td>
               <td class="row end">
                 {#if j.status === "queued"}
-                  <button class="small" onclick={() => act(() => api.rejectJob(j.id, "Withdrawn by staff"))}>Withdraw</button>
+                  <button class="small" onclick={() => act(() => api.rejectJob(j.id, "Withdrawn by staff"))}>{t("Withdraw")}</button>
                 {/if}
                 {#if j.status === "failed"}
-                  <button class="small primary" onclick={() => act(() => api.retryJob(j.id), "Queued again.")}>Retry</button>
+                  <button class="small primary" onclick={() => act(() => api.retryJob(j.id), t("Queued again."))}>{t("Retry")}</button>
                 {/if}
                 {#if j.status !== "printing"}
-                  <button class="small ghost" title="Delete job and its files" onclick={() => confirm("Delete this job?") && act(() => api.deleteJob(j.id))}>🗑</button>
+                  <button class="small ghost" title={t("Delete job and its files")} onclick={() => confirm(t("Delete this job?")) && act(() => api.deleteJob(j.id))}>🗑</button>
                 {/if}
               </td>
             </tr>
           {:else}
-            <tr><td colspan="6" class="muted">No jobs.</td></tr>
+            <tr><td colspan="6" class="muted">{t("No jobs.")}</td></tr>
           {/each}
         </tbody>
       </table>
     {:else if settings}
       <div class="settings">
         <fieldset>
-          <legend>Cutting</legend>
-          <label>Knife pressure (kiss cut) <input type="number" min="1" max={settings.kp_max} bind:value={settings.kp} /></label>
-          <label>Highest knife pressure allowed in any cut file <input type="number" min="1" max="100" bind:value={settings.kp_max} /></label>
-          <label>Keep cutlines this far from the sheet edge <span><input type="number" min="1" max="20" step="0.5" bind:value={settings.edge_margin_mm} /> mm</span></label>
-          <label>Print artwork beyond its cutline (bleed) <span><input type="number" min="0" max="5" step="0.25" bind:value={settings.bleed_mm} /> mm</span></label>
-          <label>Max. total cut length per sheet <span><input type="number" min="1000" step="1000" bind:value={settings.max_cut_length_mm} /> mm</span></label>
+          <legend>{t("Cutting")}</legend>
+          <label>{t("Knife pressure (kiss cut)")} <input type="number" min="1" max={settings.kp_max} bind:value={settings.kp} /></label>
+          <label>{t("Highest knife pressure allowed in any cut file")} <input type="number" min="1" max="100" bind:value={settings.kp_max} /></label>
+          <label>{t("Keep cutlines this far from the sheet edge")} <span><input type="number" min="1" max="20" step="0.5" bind:value={settings.edge_margin_mm} /> mm</span></label>
+          <label>{t("Print artwork beyond its cutline (bleed)")} <span><input type="number" min="0" max="5" step="0.25" bind:value={settings.bleed_mm} /> mm</span></label>
+          <label>{t("Max. total cut length per sheet")} <span><input type="number" min="1000" step="1000" bind:value={settings.max_cut_length_mm} /> mm</span></label>
         </fieldset>
         <fieldset>
-          <legend>Perforation (pop-out) cut</legend>
-          <label class="check"><input type="checkbox" bind:checked={settings.perf_enabled} /> Perforate the backing along every cutline</label>
-          <label>Perforation knife pressure <input type="number" min="1" max={settings.kp_max} bind:value={settings.perf_kp} /></label>
-          <label>Dash length <span><input type="number" min="0.5" step="0.5" bind:value={settings.perf_dash_mm} /> mm</span></label>
-          <label>Bridge length <span><input type="number" min="0.01" step="0.01" bind:value={settings.perf_gap_mm} /> mm</span></label>
-          <p class="muted small">Perforation cuts through the backing paper and wears the cutting strip faster.</p>
+          <legend>{t("Perforation (pop-out) cut")}</legend>
+          <label class="check"><input type="checkbox" bind:checked={settings.perf_enabled} /> {t("Perforate the backing along every cutline")}</label>
+          <label>{t("Perforation knife pressure")} <input type="number" min="1" max={settings.kp_max} bind:value={settings.perf_kp} /></label>
+          <label>{t("Dash length")} <span><input type="number" min="0.5" step="0.5" bind:value={settings.perf_dash_mm} /> mm</span></label>
+          <label>{t("Bridge length")} <span><input type="number" min="0.01" step="0.01" bind:value={settings.perf_gap_mm} /> mm</span></label>
+          <p class="muted small">{t("Perforation cuts through the backing paper and wears the cutting strip faster.")}</p>
         </fieldset>
         <fieldset>
-          <legend>Kiosk</legend>
-          <label>Title <input bind:value={settings.kiosk_title} maxlength="60" /></label>
-          <label>Default sticker width <span><input type="number" min="5" max="180" bind:value={settings.default_sticker_width_mm} /> mm</span></label>
-          <label>Default gap between stickers <span><input type="number" min="0" max="20" step="0.5" bind:value={settings.default_spacing_mm} /> mm</span></label>
-          <label class="check"><input type="checkbox" bind:checked={settings.require_approval} /> Jobs need staff approval (when off, jobs sent from this kiosk print directly)</label>
+          <legend>{t("Kiosk")}</legend>
+          <label>{t("Title")} <input bind:value={settings.kiosk_title} maxlength="60" /></label>
+          <label>{t("Default sticker width")} <span><input type="number" min="5" max="180" bind:value={settings.default_sticker_width_mm} /> mm</span></label>
+          <label>{t("Default gap between stickers")} <span><input type="number" min="0" max="20" step="0.5" bind:value={settings.default_spacing_mm} /> mm</span></label>
+          <label class="check"><input type="checkbox" bind:checked={settings.require_approval} /> {t("Jobs need staff approval (when off, jobs sent from this kiosk print directly)")}</label>
         </fieldset>
-        <div class="row"><button class="primary" onclick={saveSettings}>Save settings</button></div>
+        <div class="row"><button class="primary" onclick={saveSettings}>{t("Save settings")}</button></div>
         <fieldset>
-          <legend>Change PIN</legend>
-          <label>Current PIN <input type="password" bind:value={pinOld} /></label>
-          <label>New PIN <input type="password" bind:value={pinNew} /></label>
-          <div class="row"><button disabled={pinNew.length < 4} onclick={changePin}>Change PIN</button></div>
+          <legend>{t("Change PIN")}</legend>
+          <label>{t("Current PIN")} <input type="password" bind:value={pinOld} /></label>
+          <label>{t("New PIN")} <input type="password" bind:value={pinNew} /></label>
+          <div class="row"><button disabled={pinNew.length < 4} onclick={changePin}>{t("Change PIN")}</button></div>
         </fieldset>
-        <p class="muted small">Printer backend: {studio.info?.printer_backend} · version {studio.info?.version}</p>
+        <p class="muted small">{t("Printer backend: {backend} · version {version}", { backend: studio.info?.printer_backend ?? "", version: studio.info?.version ?? "" })}</p>
       </div>
     {/if}
   {/if}
@@ -276,7 +291,7 @@
 
 {#if zoomJob}
   <div class="lightbox" onclick={() => (zoomJob = null)} role="presentation">
-    <img src="/api/jobs/{zoomJob}/preview.png" alt="Job preview" />
+    <img src="/api/jobs/{zoomJob}/preview.png" alt={t("Job preview")} />
   </div>
 {/if}
 

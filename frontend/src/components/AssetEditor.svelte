@@ -1,11 +1,23 @@
 <script lang="ts">
   import { api } from "../lib/api";
   import { BG_DEFAULTS, CUT_DEFAULTS, CUT_PRESETS, SHAPES } from "../lib/defaults";
+  import { num, t, type Msg } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
   import type { Asset, AssetSettings, BackgroundSettings, CutPath, CutSettings } from "../lib/types";
   import Modal from "./Modal.svelte";
 
   let { assetId }: { assetId: string } = $props();
+
+  const BG_MODES: [BackgroundSettings["mode"], Msg][] = [
+    ["auto", "Auto"],
+    ["none", "Keep all"],
+    ["alpha", "Transparency"],
+    ["wand", "Magic wand"],
+  ];
+  function modeLabel(mode: string | undefined): string {
+    const m = BG_MODES.find(([k]) => k === mode);
+    return m ? t(m[1]) : (mode ?? t("Auto"));
+  }
 
   let asset = $state<Asset | null>(null);
   let name = $state("");
@@ -110,7 +122,7 @@
     try {
       await api.patchAsset(asset.id, { name, settings });
       await studio.loadLibrary();
-      studio.toast("Image settings saved.", "ok");
+      studio.toast(t("Image settings saved."), "ok");
       studio.editAssetId = null;
     } catch (e) {
       studio.error(e);
@@ -126,7 +138,7 @@
       cutSource = "auto";
       lastBg = "";
       await studio.loadLibrary();
-      studio.toast("Cutline file attached.", "ok");
+      studio.toast(t("Cutline file attached."), "ok");
     } catch (e) {
       studio.error(e);
     }
@@ -143,7 +155,7 @@
   }
 </script>
 
-<Modal title="Image settings{asset ? ` · ${asset.name}` : ''}" wide onclose={() => (studio.editAssetId = null)}>
+<Modal title="{t("Image settings")}{asset ? ` · ${asset.name}` : ''}" wide onclose={() => (studio.editAssetId = null)}>
   {#if asset}
     <div class="editor">
       <div class="preview" class:wand={bg.mode === "wand" && !showOriginal}>
@@ -173,15 +185,15 @@
           {/if}
         </svg>
         <div class="preview-bar">
-          <label class="check"><input type="checkbox" bind:checked={showOriginal} /> Show original</label>
-          <span class="muted">{width.toFixed(1)} × {heightMm.toFixed(1)} mm{loading ? " · updating…" : ""}</span>
+          <label class="check"><input type="checkbox" bind:checked={showOriginal} /> {t("Show original")}</label>
+          <span class="muted">{num(width, 1)} × {num(heightMm, 1)} mm{loading ? ` · ${t("updating…")}` : ""}</span>
         </div>
       </div>
 
       <div class="controls">
-        <label class="field">Name <input bind:value={name} maxlength="120" /></label>
+        <label class="field">{t("Name")} <input bind:value={name} maxlength="120" /></label>
         <label class="field"
-          >Default size
+          >{t("Default size")}
           <span class="unit"
             ><input
               type="number"
@@ -193,121 +205,125 @@
                 const n = parseFloat(e.currentTarget.value);
                 defaultWidth = Number.isFinite(n) && n >= 5 ? n : null;
               }}
-            /> mm wide</span
+            /> {t("mm wide")}</span
           >
         </label>
 
         <fieldset>
-          <legend>Background</legend>
+          <legend>{t("Background")}</legend>
           <div class="seg">
-            {#each [["auto", "Auto"], ["none", "Keep all"], ["alpha", "Transparency"], ["wand", "Magic wand"]] as [k, l] (k)}
-              <button class:on={bg.mode === k} onclick={() => (bg.mode = k as BackgroundSettings["mode"])}>{l}</button>
+            {#each BG_MODES as [k, l] (k)}
+              <button class:on={bg.mode === k} onclick={() => (bg.mode = k)}>{t(l)}</button>
             {/each}
           </div>
           {#if bg.mode === "auto"}
-            <p class="hint">Uses the image's transparency, or removes a plain-coloured border background ({asset.background_mode ?? "auto"}).</p>
+            <p class="hint">
+              {t("Uses the image's transparency, or removes a plain-coloured border background (currently: {mode}).", {
+                mode: modeLabel(asset.background_mode),
+              })}
+            </p>
           {/if}
           {#if bg.mode === "wand" || (bg.mode === "auto" && asset.background_mode === "wand")}
-            <label class="field">Tolerance <input type="range" min="1" max="60" step="1" bind:value={bg.tolerance} /> <span class="val">{bg.tolerance}</span></label>
-            <label class="field">Edge softness <input type="range" min="0" max="20" step="1" bind:value={bg.softness} /> <span class="val">{bg.softness}</span></label>
+            <label class="field">{t("Tolerance")} <input type="range" min="1" max="60" step="1" bind:value={bg.tolerance} /> <span class="val">{bg.tolerance}</span></label>
+            <label class="field">{t("Edge softness")} <input type="range" min="0" max="20" step="1" bind:value={bg.softness} /> <span class="val">{bg.softness}</span></label>
           {/if}
           {#if bg.mode === "wand"}
-            <label class="check"><input type="checkbox" bind:checked={bg.from_border} /> Remove the colour around the edges</label>
-            <label class="check"><input type="checkbox" bind:checked={bg.contiguous} /> Only connected areas</label>
+            <label class="check"><input type="checkbox" bind:checked={bg.from_border} /> {t("Remove the colour around the edges")}</label>
+            <label class="check"><input type="checkbox" bind:checked={bg.contiguous} /> {t("Only connected areas")}</label>
             <div class="seeds">
-              <span>Click the preview to</span>
+              <span>{t("Click the preview to")}</span>
               <div class="seg small">
-                <button class:on={seedMode === "remove"} onclick={() => (seedMode = "remove")}>remove</button>
-                <button class:on={seedMode === "keep"} onclick={() => (seedMode = "keep")}>keep</button>
+                <button class:on={seedMode === "remove"} onclick={() => (seedMode = "remove")}>{t("remove")}</button>
+                <button class:on={seedMode === "keep"} onclick={() => (seedMode = "keep")}>{t("keep")}</button>
               </div>
-              <span>an area</span>
+              <span>{t("an area")}</span>
               {#if bg.seeds.length || bg.keep_seeds.length}
-                <button class="ghost small" onclick={() => ((bg.seeds = []), (bg.keep_seeds = []))}>clear points</button>
+                <button class="ghost small" onclick={() => ((bg.seeds = []), (bg.keep_seeds = []))}>{t("clear points")}</button>
               {/if}
             </div>
           {/if}
           {#if bg.mode !== "none"}
-            <label class="field">Shrink edge <input type="range" min="0" max="6" step="0.5" bind:value={bg.shrink_px} /> <span class="val">{bg.shrink_px}px</span></label>
+            <label class="field">{t("Shrink edge")} <input type="range" min="0" max="6" step="0.5" bind:value={bg.shrink_px} /> <span class="val">{num(bg.shrink_px)} px</span></label>
           {/if}
         </fieldset>
 
         <fieldset>
-          <legend>Cutline</legend>
+          <legend>{t("Cutline")}</legend>
           {#if asset.file_cut}
             <label class="field"
-              >Source
+              >{t("Source")}
               <select bind:value={cutSource}>
-                <option value="auto">From {asset.has_cutfile ? "attached cut file" : "the SVG"}</option>
-                <option value="trace">Trace automatically</option>
+                <option value="auto">{asset.has_cutfile ? t("From attached cut file") : t("From the SVG")}</option>
+                <option value="trace">{t("Trace automatically")}</option>
               </select>
             </label>
           {/if}
           {#if asset.kind === "raster"}
             <div class="row wrap">
-              <button class="small" onclick={() => cutfileInput?.click()} title="An SVG with the same page size as the image; its paths become the cutline">
-                {asset.has_cutfile ? "Replace" : "Attach"} cutline SVG…
+              <button class="small" onclick={() => cutfileInput?.click()} title={t("An SVG with the same page size as the image; its paths become the cutline")}>
+                {asset.has_cutfile ? t("Replace cutline SVG…") : t("Attach cutline SVG…")}
               </button>
-              {#if asset.has_cutfile}<button class="ghost small" onclick={removeCutfile}>Remove cut file</button>{/if}
+              {#if asset.has_cutfile}<button class="ghost small" onclick={removeCutfile}>{t("Remove cut file")}</button>{/if}
               <input bind:this={cutfileInput} type="file" accept=".svg,image/svg+xml" hidden onchange={(e) => attachCutfile(e.currentTarget.files)} />
             </div>
           {/if}
 
           {#if !usesFileCut}
             <label class="field"
-              >Shape
+              >{t("Shape")}
               <select bind:value={cut.shape}>
-                {#each SHAPES as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
+                {#each SHAPES as s (s.key)}<option value={s.key}>{t(s.label)}</option>{/each}
               </select>
             </label>
             {#if cut.shape === "contour"}
               <div class="presets">
                 {#each CUT_PRESETS as p (p.key)}
-                  <button class:on={activePreset === p.key} onclick={() => applyPreset(p.values)} title={p.hint}>{p.label}</button>
+                  <button class:on={activePreset === p.key} onclick={() => applyPreset(p.values)} title={t(p.hint)}>{t(p.label)}</button>
                 {/each}
               </div>
             {/if}
             {#if cut.shape !== "none"}
               <label class="field"
-                >Border <input type="range" min={cut.shape === "frame" ? -5 : 0} max="8" step="0.25" bind:value={cut.offset_mm} />
-                <span class="val">{cut.offset_mm} mm</span></label
+                >{t("Border")} <input type="range" min={cut.shape === "frame" ? -5 : 0} max="8" step="0.25" bind:value={cut.offset_mm} />
+                <span class="val">{num(cut.offset_mm)} mm</span></label
               >
-              <label class="check" title="The mm values here apply at the default size. Smaller or larger stickers get a proportionally thinner or thicker border; the sheet check warns when it gets thinner than 0.5 mm.">
-                <input type="checkbox" bind:checked={cut.scale_with_size} /> Scale border with sticker size
+              <label class="check" title={t("The mm values here apply at the default size. Smaller or larger stickers get a proportionally thinner or thicker border; the sheet check warns when it gets thinner than 0.5 mm.")}>
+                <input type="checkbox" bind:checked={cut.scale_with_size} /> {t("Scale border with sticker size")}
               </label>
               <p class="hint">
                 {cut.scale_with_size
-                  ? `Values are for ${width.toFixed(0)} mm wide; at half the size the border is half as thick.`
-                  : "Same border, rounding and smoothing at every sticker size."}
+                  ? t("Values are for {mm} mm wide; at half the size the border is half as thick.", { mm: num(width, 0) })
+                  : t("Same border, rounding and smoothing at every sticker size.")}
               </p>
             {/if}
             {#if cut.shape === "contour"}
-              <label class="field" title="Fills in notches narrower than about twice this"
-                >Rounding <input type="range" min="0" max="15" step="0.5" bind:value={cut.rounding_mm} /> <span class="val">{cut.rounding_mm} mm</span></label
+              <label class="field" title={t("Fills in notches narrower than about twice this")}
+                >{t("Rounding")} <input type="range" min="0" max="15" step="0.5" bind:value={cut.rounding_mm} /> <span class="val">{num(cut.rounding_mm)} mm</span></label
               >
-              <label class="field" title="Removes waviness: larger values give a calmer outline"
-                >Smoothing <input type="range" min="0" max="15" step="0.5" bind:value={cut.smooth_mm} /> <span class="val">{cut.smooth_mm} mm</span></label
+              <label class="field" title={t("Removes waviness: larger values give a calmer outline")}
+                >{t("Smoothing")} <input type="range" min="0" max="15" step="0.5" bind:value={cut.smooth_mm} /> <span class="val">{num(cut.smooth_mm)} mm</span></label
               >
-              <label class="check" title="One sticker for all parts of the image instead of cutting each part (e.g. each letter) separately">
-                <input type="checkbox" bind:checked={cut.merge} /> Merge parts into one sticker
+              <label class="check" title={t("One sticker for all parts of the image instead of cutting each part (e.g. each letter) separately")}>
+                <input type="checkbox" bind:checked={cut.merge} /> {t("Merge parts into one sticker")}
               </label>
               {#if cut.merge}
-                <label class="field">Merge gaps up to <input type="range" min="0" max="20" step="0.5" bind:value={cut.merge_mm} /> <span class="val">{cut.merge_mm} mm</span></label>
-                <label class="check" title="Lines of lettering get one calm outline with a flat baseline instead of following every letter">
-                  <input type="checkbox" bind:checked={cut.text_blocks} /> Enclose lines of text as one block
+                <label class="field">{t("Merge gaps up to")} <input type="range" min="0" max="20" step="0.5" bind:value={cut.merge_mm} /> <span class="val">{num(cut.merge_mm)} mm</span></label>
+                <label class="check" title={t("Lines of lettering get one calm outline with a flat baseline instead of following every letter")}>
+                  <input type="checkbox" bind:checked={cut.text_blocks} /> {t("Enclose lines of text as one block")}
                 </label>
               {/if}
-              <label class="check"><input type="checkbox" bind:checked={cut.fill_holes} /> No inner cuts (fill holes)</label>
+              <label class="check"><input type="checkbox" bind:checked={cut.fill_holes} /> {t("No inner cuts (fill holes)")}</label>
             {/if}
             {#if cut.shape === "rounded_rect" || cut.shape === "frame"}
-              <label class="field">Corner radius <input type="range" min="0" max="20" step="0.5" bind:value={cut.corner_radius_mm} /> <span class="val">{cut.corner_radius_mm} mm</span></label>
+              <label class="field">{t("Corner radius")} <input type="range" min="0" max="20" step="0.5" bind:value={cut.corner_radius_mm} /> <span class="val">{num(cut.corner_radius_mm)} mm</span></label>
             {/if}
           {/if}
           {#if cut.shape !== "none"}
             <label class="field"
-              >Border colour
+              >{t("Border colour")}
               <span class="row">
                 <input type="checkbox" checked={!!cut.border_color} onchange={(e) => (cut.border_color = e.currentTarget.checked ? "#ffffff" : null)} />
-                {#if cut.border_color}<input type="color" bind:value={cut.border_color} />{:else}<span class="muted">paper</span>{/if}
+                {#if cut.border_color}<input type="color" bind:value={cut.border_color} />{:else}<span class="muted">{t("paper")}</span>{/if}
               </span>
             </label>
           {/if}
@@ -315,12 +331,12 @@
       </div>
     </div>
   {:else}
-    <p class="muted">Loading…</p>
+    <p class="muted">{t("Loading…")}</p>
   {/if}
 
   {#snippet footer()}
-    <button onclick={() => (studio.editAssetId = null)}>Cancel</button>
-    <button class="primary" disabled={!asset || saving} onclick={save}>{saving ? "Saving…" : "Save"}</button>
+    <button onclick={() => (studio.editAssetId = null)}>{t("Cancel")}</button>
+    <button class="primary" disabled={!asset || saving} onclick={save}>{saving ? t("Saving…") : t("Save")}</button>
   {/snippet}
 </Modal>
 
