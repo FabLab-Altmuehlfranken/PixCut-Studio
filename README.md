@@ -1,17 +1,17 @@
 # PixCut Studio
 
-A Linux sticker studio for the **Liene PixCut S1** photo/sticker printer with built-in cutter,
-made for a shared kiosk (e.g. at a FabLab): several people lay out sticker sheets at the same
-time — at the kiosk or from their own phone or laptop — and staff approve every print before it
-runs (configurable). Prints run one at a time, in order.
+A Linux sticker studio for the **Liene PixCut S1** and **Cricut StickerPix Print+Cut** photo/sticker
+printers with built-in cutter, made for a shared kiosk (e.g. at a FabLab): several people lay out
+sticker sheets at the same time — at the kiosk or from their own phone or laptop — and staff
+approve every print before it runs (configurable). Prints run one at a time, in order.
 
 The USB protocol code (`src/pixcut_studio/printer/`) is taken from the MIT-licensed
 reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan Browder / Art Hax LLC; see
 `docs/pixcut-usb-protocol.md`. Everything else is new.
 
-> **Status:** everything is covered by automated tests against a simulated printer. Printing and
-> cutting on real hardware have **not** been tried with this code base yet. Before the first real
-> print, check the knife pressure in *Staff → Settings* on a test sheet.
+> **Status:** printing and cutting are validated on real printers; automated tests run against a
+> simulated one. With a new kind of sticker paper, check the knife pressure in *Staff → Settings* on
+> a test sheet first.
 
 ## Features
 

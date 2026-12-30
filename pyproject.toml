@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pixcut-studio"
 version = "0.3.0"
-description = "Sticker sheet studio and print server for the Liene PixCut S1"
+description = "Sticker sheet studio and print server for the Liene PixCut S1 and Cricut StickerPix Print+Cut"
 readme = "README.md"
 license = "AGPL-3.0-or-later AND MIT"
 license-files = ["LICENSE", "src/pixcut_studio/printer/LICENSE.reference"]

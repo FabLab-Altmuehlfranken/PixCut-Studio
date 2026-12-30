@@ -60,8 +60,8 @@ export const de = {
 
   // dialogs: about
   "About PixCut Studio": "Über PixCut Studio",
-  "is a sticker sheet studio and print server for the Liene PixCut S1.":
-    "ist ein Studio für Stickerbögen und ein Druckserver für den Liene PixCut S1.",
+  "is a sticker sheet studio and print server for the Liene PixCut S1 and Cricut StickerPix Print+Cut.":
+    "ist ein Studio für Stickerbögen und ein Druckserver für den Liene PixCut S1 und den Cricut StickerPix Print+Cut.",
   "It is free software under the": "Es ist freie Software unter der",
   ": you may use, study, change and share it. If you run a changed version for others, you must offer them its source code too.":
     ": Du darfst es benutzen, untersuchen, verändern und weitergeben. Wenn du eine geänderte Version für andere betreibst, musst du ihnen auch deren Quellcode anbieten.",

@@ -117,7 +117,7 @@
   <Modal title={t("About PixCut Studio")} onclose={close}>
     <p>
       <strong>PixCut Studio</strong> {studio.info?.version}
-      {t("is a sticker sheet studio and print server for the Liene PixCut S1.")}
+      {t("is a sticker sheet studio and print server for the Liene PixCut S1 and Cricut StickerPix Print+Cut.")}
     </p>
     <p>
       {t("It is free software under the")}
