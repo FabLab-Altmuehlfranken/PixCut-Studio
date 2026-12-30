@@ -2,8 +2,8 @@
 
 ``UsbPrinter`` wraps the ported reference orchestrator unchanged.
 ``SimulatedPrinter`` walks through the same phases without hardware, for
-development and tests. Exactly one thread (the queue worker) prints at a time.
-Status polls never interrupt a running job: while printing they return the
+development and tests. Exactly one thread prints on a printer at a time; which
+printer gets a job is decided in jobs.py and pool.py. Status polls never interrupt a running job: while printing they return the
 state the job itself last reported.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from ..geometry.media import Media
 
@@ -33,8 +33,10 @@ class PrintResult:
 
 class PrinterBackend:
     name = "base"
+    printing = False
 
-    def status(self) -> Dict:
+    def status(self, max_age: Optional[float] = None) -> Dict:
+        """Current state, at most ``max_age`` seconds old (None: the backend's default)."""
         raise NotImplementedError
 
     def print_job(self, jpg: Path, plt: Optional[Path], media: Media, progress: Progress) -> PrintResult:
@@ -45,14 +47,16 @@ class UsbPrinter(PrinterBackend):
     name = "usb"
     STATUS_TTL_S = 4.0
 
-    def __init__(self, vid: Optional[int] = None, pid: Optional[int] = None, auto_detect: bool = True,
-                 log_dir: Optional[Path] = None):
-        self.vid, self.pid, self.auto_detect = vid, pid, auto_detect
+    def __init__(self, log_dir: Optional[Path] = None):
+        self.usb_config: Any = None  # transport.USBConfig of the printer, kept up to date by the pool
         self.log_dir = log_dir
         self._usb = threading.Lock()
         self._busy_status: Optional[Dict] = None
         self._cache: Optional[Dict] = None
         self._cache_t = 0.0
+
+    @staticmethod
+    def preload() -> None:
         # Load the whole print path now: a package upgrade replaces these files
         # on disk while a print may be running, and a print must never pick up
         # half of the new version through a late import.
@@ -60,28 +64,22 @@ class UsbPrinter(PrinterBackend):
         Image.preinit()  # the JPEG/PNG plugins, which Pillow otherwise loads on first use
         from . import jpeg, logging_utils, orchestrator, transport  # noqa: F401
 
-    def _config(self):
-        from .transport import USBConfig, discover_pixcut
-
-        if self.auto_detect:
-            return discover_pixcut(vid_hint=self.vid, pid_hint=self.pid)
-        if self.vid is None or self.pid is None:
-            raise RuntimeError("USB auto-detect is off and no VID/PID configured")
-        return USBConfig(vid=self.vid, pid=self.pid, interface=2, out_ep=0x06, in_ep=0x86,
-                         data_interface=3, data_out_ep=0x04, data_in_ep=0x84)
+    @property
+    def printing(self) -> bool:
+        return self._busy_status is not None
 
     def _logger(self):
         from .logging_utils import SessionLogger
 
         if self.log_dir:
-            stamp = time.strftime("%Y%m%d-%H%M%S")
+            stamp = f"{time.strftime('%Y%m%d-%H%M%S')}-usb{self.usb_config.bus}-{self.usb_config.address}"
             return SessionLogger(self.log_dir / f"session-{stamp}", keep_json=True)
         return SessionLogger(None, keep_json=False)
 
-    def status(self) -> Dict:
+    def status(self, max_age: Optional[float] = None) -> Dict:
         if self._busy_status is not None:
             return dict(self._busy_status)
-        if self._cache and time.monotonic() - self._cache_t < self.STATUS_TTL_S:
+        if self._cache and time.monotonic() - self._cache_t < (self.STATUS_TTL_S if max_age is None else max_age):
             return dict(self._cache)
         if not self._usb.acquire(blocking=False):
             return dict(self._busy_status or self._cache or {"connected": True, "state": "busy", "label": "Busy"})
@@ -96,11 +94,7 @@ class UsbPrinter(PrinterBackend):
         from .orchestrator import PixcutClient, _describe_alerts, _scalar_string
         from .transport import USBTransport
 
-        try:
-            cfg = self._config()
-        except Exception as exc:
-            return {"connected": False, "state": "disconnected", "label": "Not connected", "detail": str(exc)}
-        client = PixcutClient(USBTransport(cfg), self._logger())
+        client = PixcutClient(USBTransport(self.usb_config), self._logger())
         try:
             client.open()
             resp = client._send_json(
@@ -138,7 +132,7 @@ class UsbPrinter(PrinterBackend):
         with self._usb:
             self._busy_status = {"connected": True, "state": "busy", "label": "Printing", "detail": "Starting job"}
             try:
-                transport = USBTransport(self._config())
+                transport = USBTransport(self.usb_config)
 
                 def cb(msg: str) -> None:
                     self._busy_status = {"connected": True, "state": "busy", "label": "Printing", "detail": msg}
@@ -180,11 +174,20 @@ class SimulatedPrinter(PrinterBackend):
         self.jobs: list = []
         self._busy: Optional[Dict] = None
         self._job_id = 100
+        self.media_size: Optional[int] = None  # paper code it reports
+        self.offline: Optional[Dict] = None  # status to report instead of "ready"
 
-    def status(self) -> Dict:
+    @property
+    def printing(self) -> bool:
+        return self._busy is not None
+
+    def status(self, max_age: Optional[float] = None) -> Dict:
         if self._busy:
             return dict(self._busy)
-        return {"connected": True, "state": "ready", "label": "Ready (simulated)", "simulated": True}
+        if self.offline:
+            return dict(self.offline)
+        return {"connected": True, "state": "ready", "label": "Ready (simulated)", "simulated": True,
+                "media_size": self.media_size}
 
     def print_job(self, jpg: Path, plt: Optional[Path], media: Media, progress: Progress) -> PrintResult:
         from PIL import Image

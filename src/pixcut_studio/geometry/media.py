@@ -7,7 +7,7 @@ the nominal inch size the firmware rasterises at 300 DPI (4x7" -> 1200x2100 px).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 MM_PER_IN = 25.4
 PRINT_DPI = 300
@@ -47,6 +47,12 @@ MEDIA: Dict[str, Media] = {
     "photo_4x6": Media("photo_4x6", 'Photo paper 4x6" (print only)', 101.6, 152.4, 5012, 2010, False),
 }
 DEFAULT_MEDIA = "sticker_4x7"
+
+
+def media_for_code(code: object) -> Optional[Media]:
+    """The media with this protocol media-size code. None for others: printers
+    were seen reporting 5009 (3x3") whatever paper was loaded."""
+    return next((m for m in MEDIA.values() if str(m.media_size) == str(code)), None)
 
 
 def get_media(key: str) -> Media:

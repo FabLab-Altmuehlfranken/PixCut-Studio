@@ -20,10 +20,11 @@ OPEN_ENDED = tuple(PLACEHOLDER.sub("{}", k.removesuffix("{rest}")) for k in CATA
 
 FILES = ["access.py", "arrange.py", "config.py", "cpu.py", "drafts.py", "jobs.py", "library.py", "model.py", "sheet.py",
          "geometry/cutline.py", "geometry/imaging.py", "geometry/media.py", "geometry/plt.py", "geometry/svgsrc.py",
-         "printer/backend.py", "printer/transport.py", "printer/orchestrator.py", "server/app.py", "server/auth.py"]
+         "printer/backend.py", "printer/pool.py", "printer/transport.py", "printer/orchestrator.py", "server/app.py", "server/auth.py"]
 # call -> index of the argument that holds the message
-CALLS = {"HTTPException": 1, "LibraryError": 0, "JobError": 0, "CpuBusy": 0, "ValueError": 0, "RuntimeError": 0,
+CALLS = {"HTTPException": 1, "LibraryError": 0, "JobError": 0, "CpuBusy": 0, "ValueError": 0, "RuntimeError": 0, "PrinterError": 0,
          "TimeoutError": 0, "PrintResult": 1, "progress": 0, "status_callback": 0}
+RETURNS = {"_why_waiting"}  # functions that return a message
 MESSAGE_KEYS = {"message", "label", "detail", "error"}
 # Never shown in the UI: command line and developer messages, and errors that
 # upload_documents() replaces with TRANSFER_FAILED_MESSAGE.
@@ -73,6 +74,10 @@ def collect(path):
             for kw in node.keywords:
                 if kw.arg == "message":
                     yield from texts(kw.value)
+        elif isinstance(node, ast.FunctionDef) and node.name in RETURNS:
+            for r in ast.walk(node):
+                if isinstance(r, ast.Return):
+                    yield from texts(r.value)
         elif isinstance(node, ast.Dict):
             for k, v in zip(node.keys, node.values):
                 if isinstance(k, ast.Constant) and k.value in MESSAGE_KEYS:

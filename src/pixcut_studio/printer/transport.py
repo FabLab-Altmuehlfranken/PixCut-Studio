@@ -2,7 +2,8 @@ import logging
 import platform
 import sys
 from dataclasses import dataclass
-from typing import Optional
+from pathlib import Path
+from typing import List, Optional
 
 import usb.core
 import usb.util
@@ -73,6 +74,8 @@ class USBConfig:
     data_out_ep: Optional[int] = None
     data_in_ep: Optional[int] = None
     timeout_ms: int = DEFAULT_TIMEOUT_MS
+    bus: Optional[int] = None
+    address: Optional[int] = None
 
 
 def _backend_error_help() -> str:
@@ -99,7 +102,10 @@ class USBTransport:
 
     def open(self) -> None:
         try:
-            dev = usb.core.find(idVendor=self.cfg.vid, idProduct=self.cfg.pid, backend=_usb_backend())
+            # bus and address pick one of several printers; the address changes
+            # when a printer is plugged in again, so it never means another one
+            which = {k: v for k, v in (("bus", self.cfg.bus), ("address", self.cfg.address)) if v is not None}
+            dev = usb.core.find(idVendor=self.cfg.vid, idProduct=self.cfg.pid, backend=_usb_backend(), **which)
         except usb.core.NoBackendError:
             raise RuntimeError(_backend_error_help())
         if dev is None:
@@ -343,6 +349,52 @@ def discover_pixcut(
         f"{cfg.data_out_ep:02x}" if cfg.data_out_ep else "None",
     )
     return cfg
+
+
+@dataclass(frozen=True)
+class UsbDevice:
+    serial: str  # "" if it has none
+    port: str  # e.g. "1-4.2", stays the same when unplugged and plugged in again
+    product: str
+    config: USBConfig
+
+
+def _usb_text(dev, port: str, name: str, index: int) -> str:
+    """A device's serial/product/manufacturer. Linux has read them already:
+    asking sysfs needs no permission and does not disturb a running print."""
+    if sys.platform.startswith("linux"):
+        try:
+            return Path("/sys/bus/usb/devices", port, name).read_text(errors="replace").strip()
+        except OSError:
+            return ""
+    try:
+        return (usb.util.get_string(dev, index) or "").strip()
+    except Exception:
+        return ""
+
+
+def find_printers(vid: Optional[int] = None, pid: Optional[int] = None) -> List[UsbDevice]:
+    """All connected printers: those with the given IDs, or else every known model."""
+    try:
+        devices = list(usb.core.find(find_all=True, backend=_usb_backend()))
+    except usb.core.NoBackendError:
+        raise RuntimeError(_backend_error_help()) from None
+    out = []
+    for dev in devices:
+        ids = (dev.idVendor, dev.idProduct)
+        port = f"{dev.bus}-{'.'.join(map(str, dev.port_numbers or ())) or f'addr{dev.address}'}"
+        product = _usb_text(dev, port, "product", dev.iProduct)
+        if vid and pid:
+            if ids != (vid, pid):
+                continue
+        elif ids not in KNOWN_IDS:
+            if "Liene" not in _usb_text(dev, port, "manufacturer", dev.iManufacturer) and "PixCut" not in product:
+                continue
+        out.append(UsbDevice(
+            serial=_usb_text(dev, port, "serial", dev.iSerialNumber), port=port, product=product,
+            config=USBConfig(vid=ids[0], pid=ids[1], interface=2, out_ep=0x06, in_ep=0x86, data_interface=3,
+                             data_out_ep=0x04, data_in_ep=0x84, bus=dev.bus, address=dev.address)))
+    return sorted(out, key=lambda d: d.port)
 
 
 def list_all_devices():

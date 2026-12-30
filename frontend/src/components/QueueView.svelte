@@ -1,27 +1,15 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { clock, serverText, t, tn } from "../lib/i18n.svelte";
+  import { clock, t, tn } from "../lib/i18n.svelte";
   import { studio } from "../lib/state.svelte";
-  import type { Job, PrinterStatus } from "../lib/types";
+  import { printers } from "../lib/printers.svelte";
+  import type { Job } from "../lib/types";
+  import PrinterCards from "./PrinterCards.svelte";
   import { jobMessage, STATUS_LABEL } from "../lib/jobs";
 
-  let printer = $state<PrinterStatus | null>(null);
+  const several = $derived(printers.list.length > 1);
   const active = $derived(studio.jobs.filter((j) => ["pending", "queued", "printing"].includes(j.status)).reverse());
   const recent = $derived(studio.jobs.filter((j) => !["pending", "queued", "printing"].includes(j.status)).slice(0, 30));
-
-  $effect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        printer = await api.printer();
-      } catch {
-        printer = null;
-      }
-      if (!stop) setTimeout(tick, 5000);
-    };
-    void tick();
-    return () => (stop = true);
-  });
 
   async function cancel(j: Job) {
     if (!confirm(t("Cancel “{name}”?", { name: j.name }))) return;
@@ -39,13 +27,7 @@
 </script>
 
 <div class="page">
-  <div class="printer-card {printer?.state ?? 'unknown'}">
-    <div class="dot"></div>
-    <div>
-      <div class="pname">{t("Printer: {status}", { status: printer ? serverText(printer.label) : "…" })}</div>
-      <div class="muted small">{serverText(printer?.detail ?? printer?.alerts ?? printer?.sub_state)}</div>
-    </div>
-  </div>
+  <PrinterCards />
 
   <h2>{t("In the queue")}</h2>
   {#if !active.length}
@@ -65,6 +47,7 @@
           {#if j.note}<div class="note small">“{j.note}”</div>{/if}
           <div class="status">
             <span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span>
+            {#if several && j.printer}<span class="muted small">{j.printer}</span>{/if}
             {#if j.position}<span class="muted small">{t("#{n} in line", { n: j.position })}</span>{/if}
           </div>
           <div class="small">{jobMessage(j)}</div>
@@ -90,7 +73,7 @@
             {#if j.note}<div class="note small">“{j.note}”</div>{/if}
           </td>
           <td>{j.details ? j.owner || "—" : "—"}</td>
-          <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span></td>
+          <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span>{#if several && j.printer}<div class="muted small">{j.printer}</div>{/if}</td>
           <td class="small">{jobMessage(j)}</td>
           <td class="small">{when(j.finished_at ?? j.created_at)}</td>
         </tr>
@@ -109,40 +92,6 @@
     max-width: 1200px;
     margin: 0 auto;
     width: 100%;
-  }
-  .printer-card {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding: 12px 16px;
-    border-radius: 10px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-  }
-  .dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #94a3b8;
-  }
-  .ready .dot {
-    background: #16a34a;
-  }
-  .busy .dot {
-    background: #3b82f6;
-    animation: pulse 1.2s infinite;
-  }
-  .error .dot,
-  .disconnected .dot {
-    background: #dc2626;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.4;
-    }
-  }
-  .pname {
-    font-weight: 600;
   }
   h2 {
     font-size: 16px;

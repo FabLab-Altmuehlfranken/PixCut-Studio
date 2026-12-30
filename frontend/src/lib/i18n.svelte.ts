@@ -140,3 +140,7 @@ export function serverText(s: string | null | undefined): string {
   if (!s) return "";
   return i18n.lang === "de" ? (german(s) ?? s) : s;
 }
+
+export function mediaLabel(media: { key: string; label: string }[] | undefined, key: string): string {
+  return serverText(media?.find((m) => m.key === key)?.label ?? key);
+}

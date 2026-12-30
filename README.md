@@ -3,7 +3,7 @@
 A Linux sticker studio for the **Liene PixCut S1** and **Cricut StickerPix Print+Cut** photo/sticker
 printers with built-in cutter, made for a shared kiosk (e.g. at a FabLab): several people lay out
 sticker sheets at the same time — at the kiosk or from their own phone or laptop — and staff
-approve every print before it runs (configurable). Prints run one at a time, in order.
+approve every print before it runs (configurable). Several printers can share the queue.
 
 The USB protocol code (`src/pixcut_studio/printer/`) is taken from the MIT-licensed
 reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan Browder / Art Hax LLC; see
@@ -68,6 +68,21 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
 - Staff settings: knife pressure, perforated "pop-out" cuts (cuts through the backing),
   sheet-edge margin, bleed, defaults (sticker size, gap, cutline shape), approval, visibility,
   staff access, PIN.
+
+**Several printers**
+- Plug any number of printers into the kiosk by USB; each appears by itself. They share one queue
+  and print at the same time. Staff set each one up in *Staff → Printers*:
+  - **Priority:** a job goes to the ready printer with the highest number. If that one is busy,
+    switched off or has other paper, the job goes to the next one. Printers with the same priority
+    take turns.
+  - **Loaded paper:** a printer only gets jobs for its paper. The PixCut S1 does not reliably report
+    what is loaded, so choose it here and change it when you load another paper. *Detect
+    automatically* uses what the printer reports, and sends every job if it reports nothing usable.
+  - **Takes jobs:** untick it to pause a printer, e.g. to change the ribbon.
+- A job that no printer can take waits, says why, and lets the jobs behind it pass. It prints as soon
+  as a suitable printer is ready.
+- Printers are recognised by their USB serial number. One without a serial number is recognised by
+  the USB port, so keep it on the same port, or it counts as a new printer.
 
 ## Access and visibility settings
 
@@ -212,7 +227,7 @@ Useful config keys (`pixcut-studio serve --print-config` prints all of them):
 | --- | --- |
 | `host`, `port` | bind address; `0.0.0.0` lets other devices on the LAN in |
 | `admin_hosts` | addresses/CIDRs that count as the kiosk (default: the machine itself). For staff logins from more devices use the *Staff access* setting instead |
-| `printer_backend` | `usb` or `simulator` (`simulator_print_s`: how long a simulated print takes) |
+| `printer_backend` | `usb` or `simulator` (`simulator_print_s`: how long a simulated print takes; `simulator_printers`: how many there are) |
 | `shutdown_print_wait_s` | on stop/update/reboot, how long a running print may finish first (default 900 s; the systemd unit allows 17 min) |
 | `removable_roots`, `removable_require_mount` | where USB sticks show up |
 | `max_upload_mb` | per-file upload limit |
@@ -250,12 +265,12 @@ npm run dev            # Vite dev server on :5173, proxies /api to :8000
 
 ```
 src/pixcut_studio/
-  printer/     USB transport, framing, job orchestration (from the reference), backends
+  printer/     USB transport, framing, job orchestration (from the reference), backends, printer pool
   geometry/    media, image loading + background removal, cutlines, SVG import, PLT encode/validate, nesting
   sheet.py     sheet checks, rendering of print JPEG + cut file
   arrange.py   auto-arrange / fill
   library.py   image library + processing caches     drafts.py  drafts, export/import
-  jobs.py      approval queue + single print worker  db.py      SQLite
+  jobs.py      approval queue, one print per printer db.py      SQLite
   server/      FastAPI app, staff auth               cli.py     `pixcut-studio` command
   access.py    who may see/change what               cpu.py     shared CPU limit (slots, parallel map)
 frontend/      Svelte 5 + TypeScript UI (src/lib/i18n.svelte.ts: languages; de.ts, de.server.json: German texts)

@@ -2,6 +2,7 @@
   import { serverText, t } from "./lib/i18n.svelte";
   import { studio } from "./lib/state.svelte";
   import { jobMessage } from "./lib/jobs";
+  import { printers } from "./lib/printers.svelte";
   import AssetEditor from "./components/AssetEditor.svelte";
   import Dialogs from "./components/Dialogs.svelte";
   import Inspector from "./components/Inspector.svelte";
@@ -20,13 +21,23 @@
     .then(() => (ready = true))
     .catch((e) => (failed = e instanceof Error ? e.message : String(e)));
 
+  void printers.load(); // how many there are
+
   // A job of mine changed state: tell me.
   let lastStates = new Map<string, string>();
   $effect(() => {
     for (const j of studio.jobs.filter((j) => j.mine)) {
       const prev = lastStates.get(j.id);
       if (prev && prev !== j.status) {
-        if (j.status === "done") studio.toast(t("“{name}” has been printed. Pick it up at the printer!", { name: j.name }), "ok", 10000);
+        if (j.status === "done") {
+          studio.toast(
+            printers.list.length > 1 && j.printer
+              ? t("“{name}” has been printed. Pick it up at “{printer}”!", { name: j.name, printer: j.printer })
+              : t("“{name}” has been printed. Pick it up at the printer!", { name: j.name }),
+            "ok",
+            10000,
+          );
+        }
         else if (j.status === "rejected") studio.toast(t("“{name}” was rejected: {reason}", { name: j.name, reason: jobMessage(j) }), "error", 12000);
         else if (j.status === "failed") studio.toast(t("“{name}” failed: {reason}", { name: j.name, reason: jobMessage(j) }), "error", 12000);
         else if (j.status === "queued") studio.toast(t("“{name}” was approved and will print soon.", { name: j.name }), "info", 6000);

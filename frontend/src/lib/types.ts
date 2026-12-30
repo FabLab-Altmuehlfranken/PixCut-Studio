@@ -168,6 +168,7 @@ export interface Job {
   message: string;
   progress: number | null;
   position: number | null;
+  printer: string; // name of the printer that has or had it
   media: string;
   count: number;
   issues: Issue[];
@@ -186,7 +187,11 @@ export interface CutPath {
   source: string;
 }
 
-export interface PrinterStatus {
+export interface Printer {
+  id: string;
+  name: string;
+  paper: string | null; // media key; null = unknown, gets every job
+  enabled: boolean; // takes jobs
   connected: boolean;
   state: string;
   label: string;
@@ -194,6 +199,19 @@ export interface PrinterStatus {
   sub_state?: string | null;
   alerts?: string;
   simulated?: boolean;
+  // staff only
+  material?: string; // "auto", "any" or a media key
+  priority?: number;
+  detected?: string | null;
+  serial?: string;
+  port?: string;
+}
+
+export interface PrinterPatch {
+  name?: string;
+  material?: string;
+  priority?: number;
+  enabled?: boolean;
 }
 
 export interface StudioSettings {

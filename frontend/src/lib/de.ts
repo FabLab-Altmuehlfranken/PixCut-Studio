@@ -214,7 +214,25 @@ export const de = {
 
   // queue
   "Cancel “{name}”?": "„{name}“ abbrechen?",
-  "Printer: {status}": "Drucker: {status}",
+  "Printer": "Drucker",
+  "Paused by staff": "Vom Team pausiert",
+  "No printer connected": "Kein Drucker angeschlossen",
+  "“{name}” has been printed. Pick it up at “{printer}”!": "„{name}“ ist gedruckt. Hol es dir bei „{printer}“ ab!",
+  "Printers": "Drucker",
+  "Printers share the queue. A job goes to the ready printer with the right paper and the highest priority. If that one is busy, the next one takes it; printers with the same priority take turns.":
+    "Die Drucker teilen sich die Warteschlange. Ein Auftrag geht an den bereiten Drucker mit dem passenden Papier und der höchsten Priorität. Ist der beschäftigt, übernimmt der nächste; Drucker mit gleicher Priorität wechseln sich ab.",
+  "Serial number {serial}": "Seriennummer {serial}",
+  "USB port {port}": "USB-Anschluss {port}",
+  "Loaded paper": "Eingelegtes Papier",
+  "detect automatically": "automatisch erkennen",
+  "any: send every job here": "beliebig: jeden Auftrag hierher schicken",
+  "Detected: {paper}": "Erkannt: {paper}",
+  "This printer does not say which paper is loaded, so it gets every job. Choose the paper here, and change it when you load another one.":
+    "Dieser Drucker meldet nicht, welches Papier eingelegt ist, und bekommt deshalb jeden Auftrag. Wähle das Papier hier aus und ändere es, wenn du anderes einlegst.",
+  "Priority (higher prints first)": "Priorität (höhere druckt zuerst)",
+  "Takes jobs from the queue": "Nimmt Aufträge aus der Warteschlange an",
+  "Remove printer": "Drucker entfernen",
+  "Remove “{name}” and its settings?": "„{name}“ und seine Einstellungen entfernen?",
   "In the queue": "In der Warteschlange",
   "Nothing waiting. Sheets you send to the printer appear here.":
     "Nichts in der Warteschlange. Bögen, die du an den Drucker sendest, erscheinen hier.",

@@ -10,7 +10,7 @@ import secrets
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Sequence
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -28,7 +28,8 @@ from ..geometry.media import MEDIA
 from ..jobs import JobError, JobQueue
 from ..library import Library, LibraryError
 from ..model import AssetSettings, Sheet
-from ..printer.backend import PrinterBackend, SimulatedPrinter, UsbPrinter
+from ..printer.backend import PrinterBackend, SimulatedPrinter
+from ..printer.pool import MAX_PRIORITY, FixedPrinters, PrinterError, PrinterPool, UsbPrinters
 from ..sheet import check_sheet, render_sheet
 from .auth import COOKIE, LOGIN_DELAY_S, StaffSessions, client_ip
 
@@ -82,7 +83,7 @@ class Changes:
 class Studio:
     """Everything the API needs, wired together."""
 
-    def __init__(self, cfg: ServerConfig, printer: Optional[PrinterBackend] = None):
+    def __init__(self, cfg: ServerConfig, printers: Sequence[PrinterBackend] = ()):
         self.cfg = cfg
         data = Path(cfg.data_dir)
         data.mkdir(parents=True, exist_ok=True)
@@ -92,11 +93,12 @@ class Studio:
                                lambda: self.settings.get().default_cut_shape)
         self.drafts = Drafts(self.db, self.library)
         self.changes = Changes()
-        if printer is None:
-            printer = SimulatedPrinter(cfg.simulator_print_s) if cfg.printer_backend == "simulator" else UsbPrinter(
-                cfg.usb_vid, cfg.usb_pid, cfg.usb_auto_detect, cfg.run_log_dir)
-        self.printer = printer
-        self.jobs = JobQueue(self.db, data, self.library, self.settings, printer, on_change=self.changes.bump)
+        if not printers and cfg.printer_backend == "simulator":
+            printers = [SimulatedPrinter(cfg.simulator_print_s) for _ in range(cfg.simulator_printers)]
+        source = FixedPrinters(printers) if printers else UsbPrinters(
+            cfg.usb_vid, cfg.usb_pid, cfg.usb_auto_detect, cfg.run_log_dir)
+        self.printers = PrinterPool(self.db, source, on_change=self.changes.bump)
+        self.jobs = JobQueue(self.db, data, self.library, self.settings, self.printers, on_change=self.changes.bump)
         self.staff = StaffSessions(cfg.admin_hosts, self.settings.get)
         if cfg.cpu_workers:
             CPU.configure(cfg.cpu_workers)
@@ -204,6 +206,13 @@ class RejectBody(BaseModel):
     reason: str = ""
 
 
+class PrinterPatch(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=40)
+    material: Optional[str] = None  # "auto", "any" or a media key
+    priority: Optional[int] = Field(default=None, ge=0, le=MAX_PRIORITY)
+    enabled: Optional[bool] = None
+
+
 class PinBody(BaseModel):
     pin: str = Field(min_length=4, max_length=32)
 
@@ -223,8 +232,9 @@ class ImportPaths(BaseModel):
 # App factory
 # ---------------------------------------------------------------------------
 
-def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, start_worker: bool = True) -> FastAPI:
-    studio = Studio(cfg, printer)
+def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, start_worker: bool = True,
+               printers: Sequence[PrinterBackend] = ()) -> FastAPI:
+    studio = Studio(cfg, printers or ([printer] if printer else ()))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -324,7 +334,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
             "sees_all_drafts": v.sees_all_drafts,
             "names_shared": "shared" in (s.queue_visibility, s.draft_visibility),
             "staff_idle_minutes": s.staff_idle_minutes,
-            "printer_backend": studio.printer.name,
+            "printer_backend": studio.printers.source.name,
             "staff_host": studio.staff.is_staff_host(request),  # staff may log in here
             "kiosk": v.kiosk,
             "cpu": CPU.status(),
@@ -792,10 +802,33 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
             raise HTTPException(409, str(exc)) from None
         return {"status": "deleted"}
 
-    # ------------------------------------------------------------------ printer
-    @app.get("/api/printer")
-    def printer_status() -> Dict[str, Any]:
-        return studio.printer.status()
+    # ------------------------------------------------------------------ printers
+    @app.get("/api/printers")
+    def printers_status(request: Request) -> Dict[str, Any]:
+        is_staff = studio.staff.valid(request)
+        rows = studio.printers.list()
+        return {"printers": [p.to_dict(is_staff) for p in rows], "error": studio.printers.error}
+
+    @app.patch("/api/printers/{printer_id}", dependencies=[Depends(staff)])
+    def printer_update(printer_id: str, body: PrinterPatch) -> Dict[str, str]:
+        try:
+            studio.printers.update(printer_id, **body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "printer not found") from None
+        except PrinterError as exc:
+            raise HTTPException(400, str(exc)) from None
+        studio.jobs.wake()
+        return {"status": "ok"}
+
+    @app.delete("/api/printers/{printer_id}", dependencies=[Depends(staff)])
+    def printer_forget(printer_id: str) -> Dict[str, str]:
+        try:
+            studio.printers.forget(printer_id)
+        except KeyError:
+            raise HTTPException(404, "printer not found") from None
+        except PrinterError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"status": "deleted"}
 
     # ------------------------------------------------------------------ staff
     def _login_response(token: str) -> JSONResponse:

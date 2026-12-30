@@ -8,7 +8,8 @@ import type {
   Info,
   Issue,
   Job,
-  PrinterStatus,
+  Printer,
+  PrinterPatch,
   Sheet,
   StudioSettings,
 } from "./types";
@@ -133,7 +134,9 @@ export const api = {
   rejectJob: (id: string, reason: string) => req<Job>("POST", `/api/jobs/${id}/reject`, { reason }),
   retryJob: (id: string) => req<Job>("POST", `/api/jobs/${id}/retry`),
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
-  printer: () => req<PrinterStatus>("GET", "/api/printer"),
+  printers: () => req<{ printers: Printer[]; error: string }>("GET", "/api/printers"),
+  updatePrinter: (id: string, patch: PrinterPatch) => req("PATCH", `/api/printers/${id}`, patch),
+  forgetPrinter: (id: string) => req("DELETE", `/api/printers/${id}`),
 
   setupPin: (pin: string) => req("POST", "/api/admin/setup", { pin }),
   login: (pin: string) => req("POST", "/api/admin/login", { pin }),

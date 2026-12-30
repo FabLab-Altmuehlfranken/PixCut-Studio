@@ -1,4 +1,4 @@
-"""Print job queue: submit -> approve -> print (strictly one at a time).
+"""Print job queue: submit -> approve -> print (one at a time per printer).
 
 Lifecycle::
 
@@ -11,12 +11,18 @@ The print and cut files are generated once, at submission, from the sheet
 snapshot, and stored with the job. Staff approve exactly those bytes (preview
 drawn from the parsed cut file), and the cut file is validated again with the
 current safety limits right before it is sent.
+
+Several printers share the queue. Jobs are handed out oldest first, each to the
+printer that is ready, has the right paper and has the highest priority; equal
+priorities take turns (see pool.choose). A job no printer can take right now
+waits and lets the jobs behind it pass.
 """
 from __future__ import annotations
 
 import logging
 import shutil
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -29,6 +35,7 @@ from .geometry.plt import PerfSettings, PltLimits, validate_plt
 from .library import Library
 from .model import Sheet
 from .printer.backend import PrinterBackend
+from .printer.pool import Printer, PrinterPool, choose
 from .sheet import build_artifacts
 
 log = logging.getLogger(__name__)
@@ -47,18 +54,24 @@ def limits_from(s: StudioSettings) -> PltLimits:
 
 
 class JobQueue:
+    # While approved jobs wait, look this often whether a printer can take one
+    # (it was switched on, got paper, finished cooling down).
+    POLL_S = 3.0
+
     def __init__(self, db: Database, data_dir: Path, library: Library, settings: SettingsStore,
-                 printer: PrinterBackend, on_change: Optional[Callable[[], None]] = None):
+                 printers: PrinterPool, on_change: Optional[Callable[[], None]] = None):
         self.db = db
         self.dir = data_dir / "jobs"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.library = library
         self.settings = settings
-        self.printer = printer
+        self.printers = printers
         self.on_change = on_change or (lambda: None)
         self._cv = threading.Condition()
         self._stop = False
-        self._thread: Optional[threading.Thread] = None
+        self._thread: Optional[threading.Thread] = None  # hands out the jobs
+        self._running: Dict[str, threading.Thread] = {}  # printer id -> its current print
+        self._changed = False  # something happened since the last look at the queue
         # A job interrupted by a restart must not silently print again.
         for j in self.db.query("SELECT id FROM jobs WHERE status='printing'"):
             self._set(j["id"], status="failed", message="Server restarted while this job was printing; check the printer before retrying.")
@@ -89,7 +102,7 @@ class JobQueue:
         report = j.get("report") or {}
         position = None
         if j["status"] == "queued":
-            ahead = self.db.one("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','printing') AND approved_at < ?",
+            ahead = self.db.one("SELECT COUNT(*) AS n FROM jobs WHERE status='queued' AND approved_at < ?",
                                 (j["approved_at"] or 0,))
             position = (ahead or {"n": 0})["n"] + 1
         return {
@@ -104,6 +117,7 @@ class JobQueue:
             "message": j["message"] if full else "",  # e.g. a rejection reason meant for the submitter
             "progress": j["progress"],
             "position": position,
+            "printer": j["printer_name"],
             "media": (j["sheet"] or {}).get("media"),
             "count": len((j["sheet"] or {}).get("placements", [])),
             "issues": report.get("issues", []) if full else [],
@@ -171,7 +185,7 @@ class JobQueue:
         })
         self.on_change()
         if auto_approve:
-            self._wake()
+            self.wake()
         return self.require(job_id)
 
     def approve(self, job_id: str) -> Dict[str, Any]:
@@ -180,7 +194,7 @@ class JobQueue:
             raise JobError(f"job is {j['status']}, not pending")
         self._revalidate(j)
         self._set(job_id, status="queued", approved_at=now(), message="Waiting for the printer")
-        self._wake()
+        self.wake()
         return self.require(job_id)
 
     def reject(self, job_id: str, reason: str = "") -> Dict[str, Any]:
@@ -204,8 +218,8 @@ class JobQueue:
             raise JobError("only failed jobs can be retried")
         self._revalidate(j)
         self._set(job_id, status="queued", approved_at=now(), message="Waiting for the printer", progress=None,
-                  started_at=None, finished_at=None)
-        self._wake()
+                  started_at=None, finished_at=None, printer_id=None, printer_name="")
+        self.wake()
         return self.require(job_id)
 
     def delete(self, job_id: str) -> None:
@@ -226,61 +240,117 @@ class JobQueue:
             raise JobError("cut file failed the safety check: " + "; ".join(rep.errors))
 
     # ------------------------------------------------------------------ worker
-    def _wake(self) -> None:
+    def wake(self) -> None:
+        """Look at the queue again: a job, a printer or its settings changed."""
         with self._cv:
+            self._changed = True
             self._cv.notify_all()
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
-            return  # exactly one worker owns the printer
+            return  # exactly one thread hands out jobs
         self._stop = False
-        self._thread = threading.Thread(target=self._loop, name="print-worker", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name="print-queue", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 10.0) -> None:
-        """Stop the worker: no new job starts, and a print in progress may
+        """Stop the worker: no new job starts, and prints in progress may
         finish for up to ``timeout`` seconds (an interrupted print wastes a
         sheet, and is marked failed at the next start)."""
+        deadline = time.monotonic() + timeout
         with self._cv:
             self._stop = True
             self._cv.notify_all()
-        if self._thread is not None:
-            if self._thread.is_alive() and self.db.one("SELECT 1 AS x FROM jobs WHERE status='printing'"):
-                log.warning("waiting up to %.0f s for the running print to finish before stopping", timeout)
-            self._thread.join(timeout)
-            if self._thread.is_alive():
-                log.error("stopping while a print is still running")
-
-    def _next(self) -> Optional[Dict[str, Any]]:
-        return self.db.one("SELECT * FROM jobs WHERE status='queued' ORDER BY approved_at LIMIT 1")
-
-    def _claim(self, job_id: str) -> bool:
-        """Atomically move queued -> printing; False if someone else changed it."""
-        n = self.db.execute(
-            "UPDATE jobs SET status='printing', started_at=?, updated_at=?, message='Starting', progress=0 "
-            "WHERE id=? AND status='queued' AND NOT EXISTS (SELECT 1 FROM jobs WHERE status='printing')",
-            (now(), now(), job_id),
-        )
-        if n:
-            self.on_change()
-        return n == 1
+            running = list(self._running.values())
+        if running:
+            log.warning("waiting up to %.0f s for %d running print(s) to finish before stopping", timeout, len(running))
+        for t in [*running, self._thread]:
+            if t is not None:
+                t.join(max(0.0, deadline - time.monotonic()))
+        if any(t.is_alive() for t in running):
+            log.error("stopping while a print is still running")
 
     def _loop(self) -> None:
         while True:
             with self._cv:
-                job = None
-                while not self._stop:
-                    job = self._next()
-                    if job and self._claim(job["id"]):
-                        break
-                    job = None
-                    self._cv.wait(timeout=30)
                 if self._stop:
                     return
-            assert job is not None
-            self._print(job)
+                self._changed = False
+            try:
+                waiting = self._hand_out()
+            except Exception:
+                log.exception("could not hand out print jobs")
+                waiting = True
+            with self._cv:
+                if not self._changed and not self._stop:
+                    self._cv.wait(timeout=self.POLL_S if waiting else 30)
 
-    def _print(self, job: Dict[str, Any]) -> None:
+    def _hand_out(self) -> bool:
+        """Start every waiting job that a printer can take now. Returns whether
+        jobs are still waiting."""
+        jobs = self.db.query("SELECT * FROM jobs WHERE status='queued' ORDER BY approved_at, rowid")
+        if not jobs:
+            return False
+        printers = [p for p in self.printers.list(max_age=1.0) if p.enabled]
+        with self._cv:
+            free = [p for p in printers if p.ready and p.id not in self._running]
+        waiting = False
+        for job in jobs:
+            media = job["sheet"]["media"]
+            printer = choose(free, media)
+            if printer is None:
+                waiting = True
+                message = self._why_waiting(printers, media)
+                if job["message"] != message:
+                    # only if still queued: it may have been cancelled meanwhile
+                    if self.db.update("jobs", job["id"], {"message": message}, "AND status='queued'"):
+                        self.on_change()
+            elif self._begin(job, printer):
+                free.remove(printer)
+        return waiting
+
+    def _why_waiting(self, printers: List[Printer], media_key: str) -> str:
+        connected = [p for p in printers if p.connected]
+        fitting = [p for p in connected if p.accepts(media_key)]
+        with self._cv:
+            busy = any(p.id in self._running or p.status.get("state") == "busy" for p in fitting)
+        if not connected:
+            return "Waiting: no printer is connected"
+        if not fitting:
+            return f"Waiting for a printer with this paper: {get_media(media_key).label}"
+        if not busy and not any(p.ready for p in fitting):
+            return "Waiting: the printer is not ready"
+        return "Waiting for the printer"
+
+    def _begin(self, job: Dict[str, Any], printer: Printer) -> bool:
+        """Move a job from queued to printing and start it; False if someone
+        else changed it (or the queue stops)."""
+        with self._cv:
+            if self._stop or printer.id in self._running:
+                return False
+            t = now()
+            if not self.db.update("jobs", job["id"], {
+                    "status": "printing", "started_at": t, "updated_at": t, "message": "Starting", "progress": 0,
+                    "printer_id": printer.id, "printer_name": printer.name}, "AND status='queued'"):
+                return False
+            self.printers.took_job(printer.id)
+            thread = threading.Thread(target=self._run, args=(job, printer.id), name=f"print-{printer.id[:8]}", daemon=True)
+            self._running[printer.id] = thread
+            thread.start()
+        self.on_change()
+        return True
+
+    def _run(self, job: Dict[str, Any], printer_id: str) -> None:
+        try:
+            self._print(job, self.printers.backend(printer_id))
+        except Exception:
+            log.exception("job %s", job["id"])
+        finally:
+            with self._cv:
+                self._running.pop(printer_id, None)
+            self.wake()
+
+    def _print(self, job: Dict[str, Any], printer: PrinterBackend) -> None:
         job_id = job["id"]
         media = get_media(job["sheet"]["media"])
         d = self.dir / job_id
@@ -294,7 +364,7 @@ class JobQueue:
             def progress(msg: str, frac: Optional[float]) -> None:
                 self._set(job_id, message=msg[:300], progress=frac)
 
-            res = self.printer.print_job(d / "print.jpg", plt, media, progress)
+            res = printer.print_job(d / "print.jpg", plt, media, progress)
         except Exception as exc:
             log.exception("job %s failed", job_id)
             self._set(job_id, status="failed", message=str(exc)[:500], finished_at=now())

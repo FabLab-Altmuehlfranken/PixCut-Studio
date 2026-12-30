@@ -33,6 +33,13 @@
   "cut file failed the safety check: {errors}": "die Schnittdatei hat die Sicherheitsprüfung nicht bestanden: {errors}",
 
   "Waiting for the printer": "Wartet auf den Drucker",
+  "Waiting: no printer is connected": "Wartet: Es ist kein Drucker angeschlossen",
+  "Waiting: the printer is not ready": "Wartet: Der Drucker ist nicht bereit",
+  "Waiting for a printer with this paper: {paper}": "Wartet auf einen Drucker mit diesem Papier: {paper}",
+  "printer not found": "Drucker nicht gefunden",
+  "unknown paper": "unbekanntes Papier",
+  "The printer needs a name.": "Der Drucker braucht einen Namen.",
+  "Unplug the printer before removing it.": "Stecke den Drucker ab, bevor du ihn entfernst.",
   "Waiting for staff approval": "Wartet auf Freigabe durch das Team",
   "Rejected by staff": "Vom Team abgelehnt",
   "Withdrawn by staff": "Vom Team zurückgezogen",

@@ -36,7 +36,8 @@ class ServerConfig(BaseModel):
     admin_hosts: List[str] = Field(default_factory=lambda: ["127.0.0.1", "::1"])
     printer_backend: Literal["usb", "simulator"] = "usb"
     simulator_print_s: float = Field(default=6.0, ge=0, le=3600)  # how long a simulated print takes
-    usb_vid: Optional[int] = None
+    simulator_printers: int = Field(default=1, ge=1, le=8)
+    usb_vid: Optional[int] = None  # only use printers with these IDs
     usb_pid: Optional[int] = None
     usb_auto_detect: bool = True
     # Mount roots scanned for USB sticks in the import dialog.

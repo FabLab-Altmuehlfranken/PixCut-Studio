@@ -7,7 +7,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS jobs (
     finished_at REAL
 );
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
+CREATE TABLE IF NOT EXISTS printers (
+    id TEXT PRIMARY KEY,
+    serial TEXT NOT NULL,            -- USB serial number, '' if it has none
+    port TEXT NOT NULL,              -- USB port it was last seen on
+    name TEXT NOT NULL,
+    material TEXT NOT NULL DEFAULT 'auto',  -- auto | any | media key
+    priority INTEGER NOT NULL DEFAULT 1,    -- higher takes jobs first
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at REAL NOT NULL,
+    last_job_at REAL NOT NULL DEFAULT 0
+);
 """
 
 JSON_COLUMNS = {"settings", "sheet", "report"}
@@ -87,17 +98,23 @@ class Database:
             # jobs and folders; assets are public or private. Everything that
             # existed before was made at the kiosk, so it stays public / the
             # kiosk's.
-            for table, col, decl in [
+            self._add_columns([
                 ("assets", "owner_key", "TEXT NOT NULL DEFAULT ''"),
                 ("assets", "public", "INTEGER NOT NULL DEFAULT 1"),
                 ("drafts", "owner_key", "TEXT NOT NULL DEFAULT ''"),
                 ("jobs", "owner_key", "TEXT NOT NULL DEFAULT ''"),
                 ("folders", "owner_key", "TEXT NOT NULL DEFAULT ''"),
-            ]:
-                cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
-                if col not in cols:
-                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
-            self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '2')")
+            ])
+        if version < 3:
+            # Several printers: which one printed a job. The name is kept with
+            # the job, so it still shows after the printer is gone.
+            self._add_columns([("jobs", "printer_id", "TEXT"), ("jobs", "printer_name", "TEXT NOT NULL DEFAULT ''")])
+            self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '3')")
+
+    def _add_columns(self, columns: List[Tuple[str, str, str]]) -> None:
+        for table, col, decl in columns:
+            if col not in {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

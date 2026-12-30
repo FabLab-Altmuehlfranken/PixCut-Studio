@@ -1,18 +1,20 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { dateTime, num, serverText, t, tn } from "../lib/i18n.svelte";
+  import { dateTime, mediaLabel, num, serverText, t, tn } from "../lib/i18n.svelte";
   import { SHAPES } from "../lib/defaults";
   import { jobMessage, STATUS_LABEL } from "../lib/jobs";
   import { studio } from "../lib/state.svelte";
-  import type { Job, PrinterStatus, StudioSettings } from "../lib/types";
+  import { printers } from "../lib/printers.svelte";
+  import type { Job, StudioSettings } from "../lib/types";
+  import PrinterCards from "./PrinterCards.svelte";
+  import PrinterSettings from "./PrinterSettings.svelte";
 
   let pin = $state("");
   let pin2 = $state("");
   let loggingIn = $state(false);
-  let printer = $state<PrinterStatus | null>(null);
   let settings = $state<StudioSettings | null>(null);
   let staffHosts = $state(""); // settings.staff_hosts as text
-  let tab = $state<"approve" | "queue" | "settings">("approve");
+  let tab = $state<"approve" | "queue" | "printers" | "settings">("approve");
   let zoomJob = $state<string | null>(null);
   let pinOld = $state("");
   let pinNew = $state("");
@@ -84,20 +86,6 @@
     if (staff) void loadSettings();
   });
 
-  $effect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        printer = await api.printer();
-      } catch {
-        printer = null;
-      }
-      if (!stop) setTimeout(tick, 4000);
-    };
-    void tick();
-    return () => (stop = true);
-  });
-
   async function act(fn: () => Promise<unknown>, okMsg?: string) {
     try {
       await fn();
@@ -106,10 +94,6 @@
     } catch (e) {
       studio.error(e);
     }
-  }
-
-  function mediaLabel(key: string): string {
-    return serverText(studio.info?.media.find((m) => m.key === key)?.label ?? key);
   }
 
   function reject(j: Job) {
@@ -169,16 +153,11 @@
     </div>
   {:else}
     <div class="head">
-      <div class="printer-card {printer?.state ?? 'unknown'}">
-        <div class="dot"></div>
-        <div>
-          <div class="pname">{printer ? serverText(printer.label) : "…"}</div>
-          <div class="muted small">{serverText(printer?.detail ?? printer?.alerts ?? printer?.sub_state)}</div>
-        </div>
-      </div>
+      <PrinterCards />
       <nav class="seg">
         <button class:on={tab === "approve"} onclick={() => (tab = "approve")}>{t("To approve ({n})", { n: pending.length })}</button>
         <button class:on={tab === "queue"} onclick={() => (tab = "queue")}>{t("Queue & history")}</button>
+        <button class:on={tab === "printers"} onclick={() => (tab = "printers")}>{t("Printers")}</button>
         <button class:on={tab === "settings"} onclick={() => (tab = "settings")}>{t("Settings")}</button>
       </nav>
       <button class="ghost" onclick={logout}>{t("Log out")}</button>
@@ -197,7 +176,7 @@
           </button>
           <div class="details">
             <h3>{j.name}</h3>
-            <div>{t("By")} <strong>{j.owner || t("anonymous")}</strong> · {time(j.created_at)} · {tn(j.count, "{n} sticker", "{n} stickers")} · {mediaLabel(j.media)}</div>
+            <div>{t("By")} <strong>{j.owner || t("anonymous")}</strong> · {time(j.created_at)} · {tn(j.count, "{n} sticker", "{n} stickers")} · {mediaLabel(studio.info?.media, j.media)}</div>
             {#if j.note}<div class="note">“{j.note}”</div>{/if}
             <ul class="facts">
               {#if j.cut}
@@ -239,7 +218,7 @@
                 {#if j.note}<div class="note small">“{j.note}”</div>{/if}
               </td>
               <td>{j.owner || "—"}</td>
-              <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span></td>
+              <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span>{#if printers.list.length > 1 && j.printer}<div class="muted small">{j.printer}</div>{/if}</td>
               <td class="small">{jobMessage(j)}</td>
               <td class="small">{time(j.created_at)}</td>
               <td class="row end">
@@ -259,6 +238,8 @@
           {/each}
         </tbody>
       </table>
+    {:else if tab === "printers"}
+      <PrinterSettings />
     {:else if settings}
       <div class="settings">
         <fieldset>
@@ -388,42 +369,14 @@
     margin-bottom: 18px;
     flex-wrap: wrap;
   }
-  .printer-card {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding: 8px 14px;
-    border-radius: 10px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    min-width: 240px;
-  }
-  .dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: #94a3b8;
-  }
-  .ready .dot {
-    background: #16a34a;
-  }
-  .busy .dot {
-    background: #3b82f6;
-  }
-  .error .dot,
-  .disconnected .dot {
-    background: #dc2626;
-  }
-  .pname {
-    font-weight: 600;
-  }
   .seg {
     display: flex;
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;
     flex: 1;
-    max-width: 560px;
+    min-width: 420px;
+    max-width: 640px;
   }
   .seg button {
     flex: 1;
