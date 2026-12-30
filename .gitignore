@@ -22,5 +22,8 @@ run-logs/
 # Reference implementation checkout (not part of this project)
 /reference/
 
-# Local Ansible inventory (hosts, users)
-/deploy/ansible/inventory.yml
+# Local Ansible inventory (hosts, users, passwords); only the example is shared
+/deploy/ansible/inventory*
+!/deploy/ansible/inventory.example.yml
+/deploy/ansible/host_vars/
+/deploy/ansible/group_vars/

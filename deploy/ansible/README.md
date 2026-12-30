@@ -43,6 +43,7 @@ at the kiosk and choose the staff PIN. Phones and laptops reach the app at
 `http://<host>:8000/` (or `http://<hostname>.local:8000/`).
 
 Updates arrive by themselves. Run the playbook again after you change settings in the inventory.
+Git ignores your inventory (`inventory*`, `host_vars/`, `group_vars/`), so keep your own backup of it.
 
 ## Settings
 
