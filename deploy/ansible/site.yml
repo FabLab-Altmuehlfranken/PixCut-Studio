@@ -7,7 +7,7 @@
 
 # A minimal netinst may lack Python, which every other task needs.
 - name: Bootstrap Python
-  hosts: pixcut_kiosks
+  hosts: pixcut_studio_kiosks
   gather_facts: false
   become: true
   tasks:
@@ -15,11 +15,11 @@
       ansible.builtin.raw: >-
         test -x /usr/bin/python3 ||
         (apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3)
-      register: pixcut_bootstrap
-      changed_when: "'Setting up python3' in pixcut_bootstrap.stdout"
+      register: pixcut_studio_bootstrap
+      changed_when: "'Setting up python3' in pixcut_studio_bootstrap.stdout"
 
-- name: PixCut kiosk
-  hosts: pixcut_kiosks
+- name: PixCut Studio kiosk
+  hosts: pixcut_studio_kiosks
   become: true
   # Run pending handlers (update-grub, service restarts) even if a later task
   # fails, so a re-run after fixing the problem doesn't miss them.
@@ -29,4 +29,4 @@
   environment:
     PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   roles:
-    - pixcut_kiosk
+    - pixcut_studio_kiosk

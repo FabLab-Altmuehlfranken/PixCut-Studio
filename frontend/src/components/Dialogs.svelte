@@ -92,8 +92,10 @@
 {#if studio.dialog === "name"}
   <Modal title={t("Your name")} onclose={close}>
     <p>
+      {t("Staff see this name on your print jobs, so they know whose print it is.")}
+      {t(studio.info?.names_shared ? "Other visitors can see it too." : "Other visitors never see it.")}
       {t(
-        "Staff see this name on your print jobs, so they know whose print it is. Other visitors never see it. It's just a label: your private images and drafts belong to this browser, not to the name, so you can change it any time.",
+        "It's just a label: your private images and drafts belong to this browser, not to the name, so you can change it any time.",
       )}
     </p>
     <!-- svelte-ignore a11y_autofocus -->
@@ -144,10 +146,10 @@
 {:else if studio.dialog === "drafts"}
   <Modal title={t("Drafts")} wide onclose={close}>
     <div class="row between">
-      {#if studio.info?.kiosk}
+      {#if studio.info?.sees_all_drafts}
         <div class="seg">
           <button class:on={draftFilter === "all"} onclick={() => (draftFilter = "all")}>{t("All drafts")}</button>
-          <button class:on={draftFilter === "mine"} onclick={() => (draftFilter = "mine")}>{t("Kiosk's own")}</button>
+          <button class:on={draftFilter === "mine"} onclick={() => (draftFilter = "mine")}>{t(studio.info.kiosk ? "Kiosk's own" : "My drafts")}</button>
         </div>
       {:else}
         <p class="muted small">{t("Your drafts are saved for this browser only. Export one to continue on another device.")}</p>
@@ -158,12 +160,12 @@
       </div>
     </div>
     <table class="list">
-      <thead><tr><th>{t("Name")}</th>{#if studio.info?.kiosk}<th>{t("By")}</th>{/if}<th>{t("Stickers")}</th><th>{t("Last change")}</th><th></th></tr></thead>
+      <thead><tr><th>{t("Name")}</th>{#if studio.info?.sees_all_drafts}<th>{t("By")}</th>{/if}<th>{t("Stickers")}</th><th>{t("Last change")}</th><th></th></tr></thead>
       <tbody>
         {#each shownDrafts as d (d.id)}
           <tr class:current={d.id === studio.draftId}>
             <td><button class="link" onclick={() => studio.openDraft(d.id).then(close)}>{d.name}</button></td>
-            {#if studio.info?.kiosk}<td>{d.owner || "—"}</td>{/if}
+            {#if studio.info?.sees_all_drafts}<td>{d.owner || "—"}</td>{/if}
             <td>{d.count}</td>
             <td>{dateTime(d.updated_at)}</td>
             <td class="row end">
@@ -174,7 +176,7 @@
             </td>
           </tr>
         {:else}
-          <tr><td colspan={studio.info?.kiosk ? 5 : 4} class="muted">{t("No drafts yet. Sheets are saved automatically while you work.")}</td></tr>
+          <tr><td colspan={studio.info?.sees_all_drafts ? 5 : 4} class="muted">{t("No drafts yet. Sheets are saved automatically while you work.")}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -214,7 +216,7 @@
       {/if}
       <label class="stack">
         {t("Your name")}
-        <input bind:value={studio.user} onchange={() => studio.setUser(studio.user)} placeholder={t("Shown to staff only")} maxlength="64" />
+        <input bind:value={studio.user} onchange={() => studio.setUser(studio.user)} placeholder={t(studio.info?.names_shared ? "Your name" : "Shown to staff only")} maxlength="64" />
       </label>
       <label class="stack">
         {t("Note for the staff (optional)")}

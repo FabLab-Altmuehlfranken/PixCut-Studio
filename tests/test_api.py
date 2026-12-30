@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from pixcut.config import ServerConfig
-from pixcut.printer.backend import SimulatedPrinter
-from pixcut.server.app import create_app
+from pixcut_studio.config import ServerConfig
+from pixcut_studio.printer.backend import SimulatedPrinter
+from pixcut_studio.server.app import create_app
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -429,7 +429,7 @@ def test_rejection_reason_only_reaches_the_submitter(people):
 def test_cached_requests_do_not_wait_for_busy_cpu(people):
     import threading
 
-    from pixcut.cpu import CPU
+    from pixcut_studio.cpu import CPU
 
     kiosk, ann, bob = people
     a = upload_as(ann, "meow-sticker.png", "Ann")
@@ -458,7 +458,7 @@ def test_info_names_license_and_source(env):
     _, local, remote, _ = env
     info = remote.get("/api/info").json()
     assert info["license"] == "AGPL-3.0-or-later"
-    assert info["source_url"] == "https://git.lewd.wtf/ciapa/pixcut-linux"
+    assert info["source_url"] == "https://github.com/FabLab-Altmuehlfranken/PixCut-Studio"
 
 
 def _shutdown_during_print(tmp_path, print_s, wait_s):
@@ -489,7 +489,7 @@ def test_shutdown_wait_is_configurable(tmp_path):
 
 
 def test_staff_session_expires_unless_used(env, monkeypatch):
-    from pixcut.server import auth
+    from pixcut_studio.server import auth
     local = env[1]
     assert local.post("/api/admin/setup", json={"pin": "1234"}).status_code == 200
     clock = [time.time()]

@@ -1,0 +1,13 @@
+# Mount USB sticks read-only under /media/usb-<device> for PixCut Studio's USB import;
+# systemd unmounts them again when the stick is pulled. (pixcut-studio package)
+ACTION!="add", GOTO="pixcut_studio_usb_end"
+SUBSYSTEM!="block", GOTO="pixcut_studio_usb_end"
+ENV{ID_BUS}!="usb", GOTO="pixcut_studio_usb_end"
+ENV{ID_FS_USAGE}!="filesystem", GOTO="pixcut_studio_usb_end"
+
+# FAT, exFAT and NTFS have no owners: hand the files to the pixcut-studio user
+ENV{ID_FS_TYPE}=="vfat|exfat|ntfs|ntfs3", RUN{program}+="/usr/bin/systemd-mount --no-block --collect --automount=no --options=ro,nosuid,nodev,noexec,uid=pixcut-studio,gid=pixcut-studio,umask=0022 /dev/%k /media/usb-%k", GOTO="pixcut_studio_usb_end"
+# everything else (ext4, …) keeps its own permissions
+RUN{program}+="/usr/bin/systemd-mount --no-block --collect --automount=no --options=ro,nosuid,nodev,noexec /dev/%k /media/usb-%k"
+
+LABEL="pixcut_studio_usb_end"

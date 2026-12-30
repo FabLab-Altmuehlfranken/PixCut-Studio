@@ -150,20 +150,20 @@
   }
 
   function onDragStart(ev: DragEvent, a: Asset) {
-    ev.dataTransfer?.setData("application/x-pixcut-asset", a.id);
+    ev.dataTransfer?.setData("application/x-pixcut-studio-asset", a.id);
     ev.dataTransfer!.effectAllowed = "copyMove";
   }
 
   function onFolderDrop(ev: DragEvent, folder: string) {
     ev.preventDefault();
     dropFolder = null;
-    const id = ev.dataTransfer?.getData("application/x-pixcut-asset");
+    const id = ev.dataTransfer?.getData("application/x-pixcut-studio-asset");
     const a = id ? studio.assetsById.get(id) : null;
     if (a && a.folder !== folder) void move(a, folder);
   }
 
   function folderDragOver(ev: DragEvent, folder: string) {
-    if (ev.dataTransfer?.types.includes("application/x-pixcut-asset")) {
+    if (ev.dataTransfer?.types.includes("application/x-pixcut-studio-asset")) {
       ev.preventDefault();
       dropFolder = folder;
     }
@@ -177,7 +177,7 @@
     <h2>{t("Library")}</h2>
     <div class="row">
       <button class="primary small" onclick={() => fileInput?.click()} title={t("Upload images (PNG, JPEG, WebP, SVG…)")}>{t("Upload")}</button>
-      {#if studio.info?.staff_host}
+      {#if studio.info?.kiosk}
         <button class="small" onclick={() => (studio.dialog = "usb")} title={t("Import from a USB stick")}>USB</button>
       {/if}
       <input
@@ -190,8 +190,10 @@
       />
     </div>
   </header>
-  {#if studio.info && !studio.info.kiosk}
+  {#if studio.info && !studio.info.uploads_public}
     <p class="privacy muted">🔒 {t("Your uploads are private to this browser.")}</p>
+  {:else if studio.info && !studio.info.kiosk}
+    <p class="privacy muted">{t("Your uploads are visible to everyone.")}</p>
   {/if}
 
   <nav class="folders">
@@ -246,7 +248,7 @@
           {#if a.kind === "svg"}<span class="badge">SVG</span>{/if}
           {#if a.file_cut}<span class="badge cutb" title={t("Has its own cutline")}>✂</span>{/if}
           {#if !a.public}
-            <span class="badge priv" title={t(studio.info?.kiosk ? "Private image of a visitor's browser" : "Private: only this browser can see it")}>🔒</span>
+            <span class="badge priv" title={t(!a.mine ? "Private image of a visitor's browser" : "Private: only this browser can see it")}>🔒</span>
           {/if}
         </button>
         <div class="meta">

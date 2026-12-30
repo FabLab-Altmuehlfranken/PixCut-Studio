@@ -1,0 +1,17 @@
+---
+- name: Base system
+  ansible.builtin.import_tasks: system.yml
+  tags: [system]
+
+- name: PixCut Studio packages
+  ansible.builtin.import_tasks: packages.yml
+  tags: [packages]
+
+# Pending handlers first (they may write files too), then make sure everything
+# is on disk: a kiosk is often switched off at the wall right after setup.
+- name: Run pending handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Write everything to disk
+  ansible.builtin.command: sync
+  changed_when: false

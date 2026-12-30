@@ -3,13 +3,13 @@ import pytest
 from PIL import Image, ImageDraw
 from shapely.geometry import Point, box
 
-from pixcut.geometry.cutline import CutSettings, _polygons, compute_cutline, place
-from pixcut.geometry.imaging import BackgroundSettings, content_mask, remove_background
-from pixcut.geometry.media import MEDIA
-from pixcut.geometry.nest import Nester, NestItem
-from pixcut.geometry.plt import PltLimits, encode_plt, validate_plt
-from pixcut.geometry import svgsrc
-from pixcut.printer.svg_to_plt import _plt_path_commands, points_to_plt
+from pixcut_studio.geometry.cutline import CutSettings, _polygons, compute_cutline, place
+from pixcut_studio.geometry.imaging import BackgroundSettings, content_mask, remove_background
+from pixcut_studio.geometry.media import MEDIA
+from pixcut_studio.geometry.nest import Nester, NestItem
+from pixcut_studio.geometry.plt import PltLimits, encode_plt, validate_plt
+from pixcut_studio.geometry import svgsrc
+from pixcut_studio.printer.svg_to_plt import _plt_path_commands, points_to_plt
 
 FIX = __import__("pathlib").Path(__file__).parent / "fixtures"
 STICKER = MEDIA["sticker_4x7"]
@@ -120,7 +120,7 @@ def test_plt_validator_accepts_generated_and_rejects_tampering():
 
 def test_perf_mode_uses_reference_alternation():
     ring = [(10.0, 10.0), (60.0, 10.0), (60.0, 60.0), (10.0, 10.0)]
-    from pixcut.geometry.plt import PerfSettings
+    from pixcut_studio.geometry.plt import PerfSettings
     text = encode_plt([ring], [], STICKER, kp=42, perf=PerfSettings(True, 53, 8.0, 0.05))
     assert "KP53" in text and "KP42" in text
     rep = validate_plt(text, STICKER, PltLimits())
@@ -215,7 +215,7 @@ def test_scaled_border_on_a_small_sticker():
 
 
 def _ring_radii(geom):
-    from pixcut.geometry.cutline import rings_of
+    from pixcut_studio.geometry.cutline import rings_of
 
     p = np.array(rings_of(geom)[0])
     c = np.array(geom.centroid.coords[0])
@@ -259,7 +259,7 @@ def _emblem_over_text():
 
 
 def test_text_line_is_enclosed_and_emblem_keeps_its_shape():
-    from pixcut.geometry.cutline import find_text_lines
+    from pixcut_studio.geometry.cutline import find_text_lines
 
     m = _emblem_over_text()
     lines = find_text_lines(m)

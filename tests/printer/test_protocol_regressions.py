@@ -4,8 +4,8 @@ import unittest
 
 from PIL import Image
 
-from pixcut.printer.jpeg import add_printer_margins
-from pixcut.printer.orchestrator import (
+from pixcut_studio.printer.jpeg import add_printer_margins
+from pixcut_studio.printer.orchestrator import (
     PRINTER_ERROR_CODES,
     RECOVERABLE_ERROR_CODES,
     PixcutClient,
@@ -15,7 +15,7 @@ from pixcut.printer.orchestrator import (
     _extract_job_ids,
     _prepare_jpg_for_printer,
 )
-from pixcut.printer.svg_to_plt import _plt_path_commands, convert_svg_to_plt
+from pixcut_studio.printer.svg_to_plt import _plt_path_commands, convert_svg_to_plt
 
 
 class RasterRegistrationTests(unittest.TestCase):

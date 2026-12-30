@@ -204,7 +204,7 @@
 
   // ------------------------------------------------------------------ drop
   function onDragOver(ev: DragEvent) {
-    if (ev.dataTransfer?.types.includes("application/x-pixcut-asset") || ev.dataTransfer?.types.includes("Files")) {
+    if (ev.dataTransfer?.types.includes("application/x-pixcut-studio-asset") || ev.dataTransfer?.types.includes("Files")) {
       ev.preventDefault();
       dropHint = true;
     }
@@ -214,7 +214,7 @@
     ev.preventDefault();
     dropHint = false;
     const at = toMm(ev);
-    const id = ev.dataTransfer?.getData("application/x-pixcut-asset");
+    const id = ev.dataTransfer?.getData("application/x-pixcut-studio-asset");
     if (id) {
       const a = studio.assetsById.get(id);
       if (a) studio.addAsset(a, at);

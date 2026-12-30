@@ -1,0 +1,22 @@
+---
+- name: Update GRUB
+  ansible.builtin.command: update-grub
+  changed_when: true
+
+- name: Reload firewall
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    state: reloaded
+
+- name: Restart pixcut-studio
+  ansible.builtin.systemd_service:
+    name: pixcut-studio.service
+    state: restarted
+    daemon_reload: true
+
+- name: Restart kiosk
+  ansible.builtin.systemd_service:
+    name: pixcut-studio-kiosk.service
+    state: restarted
+    daemon_reload: true
+  when: pixcut_studio_kiosk_enabled | bool

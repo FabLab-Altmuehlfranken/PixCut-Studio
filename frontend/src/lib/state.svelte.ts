@@ -165,7 +165,7 @@ class Studio {
     try {
       await api.logout();
     } finally {
-      await this.refreshInfo();
+      await this.refreshAll(); // hide again what only staff may see
     }
   }
 
@@ -217,6 +217,11 @@ class Studio {
     this.info = await api.info();
   }
 
+  /** Everything whose content depends on who is asking and on the settings. */
+  async refreshAll() {
+    await Promise.all([this.refreshInfo(), this.loadLibrary(), this.loadJobs()]);
+  }
+
   // ------------------------------------------------------------------ live updates
   private async watch() {
     for (;;) {
@@ -224,7 +229,7 @@ class Studio {
         const r = await api.changes(this.changes);
         if (r.changes !== this.changes) {
           this.changes = r.changes;
-          await Promise.all([this.loadLibrary(), this.loadJobs()]);
+          await this.refreshAll();
         }
       } catch {
         await new Promise((r) => setTimeout(r, 3000));

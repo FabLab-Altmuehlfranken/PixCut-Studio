@@ -1,7 +1,7 @@
 {
   "host": "0.0.0.0",
   "port": 8000,
-  "data_dir": "/var/lib/pixcut",
+  "data_dir": "/var/lib/pixcut-studio",
   "admin_hosts": ["127.0.0.1", "::1"],
   "printer_backend": "usb",
   "removable_roots": ["/media", "/run/media", "/mnt"],
@@ -9,5 +9,5 @@
   "max_upload_mb": 40,
   "cpu_workers": null,
   "shutdown_print_wait_s": 900,
-  "source_url": "https://git.lewd.wtf/ciapa/pixcut-linux"
+  "source_url": "https://github.com/FabLab-Altmuehlfranken/PixCut-Studio"
 }

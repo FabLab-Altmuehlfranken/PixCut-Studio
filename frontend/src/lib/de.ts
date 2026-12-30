@@ -21,7 +21,7 @@ export const de = {
   "{n} stickers": "{n} Sticker",
 
   // app
-  "Cannot reach the PixCut server": "Der PixCut-Server ist nicht erreichbar",
+  "Cannot reach the PixCut Studio server": "Der PixCut-Studio-Server ist nicht erreichbar",
   Retry: "Erneut versuchen",
   "“{name}” has been printed. Pick it up at the printer!": "„{name}“ ist gedruckt. Hol dir den Bogen am Drucker ab!",
   "“{name}” was rejected: {reason}": "„{name}“ wurde abgelehnt: {reason}",
@@ -50,8 +50,12 @@ export const de = {
 
   // dialogs: name
   "Your name": "Dein Name",
-  "Staff see this name on your print jobs, so they know whose print it is. Other visitors never see it. It's just a label: your private images and drafts belong to this browser, not to the name, so you can change it any time.":
-    "Das Team sieht diesen Namen bei deinen Druckaufträgen und weiß so, wem der Druck gehört. Andere Besucher sehen ihn nie. Er ist nur ein Etikett: Deine privaten Bilder und Entwürfe gehören zu diesem Browser, nicht zum Namen. Du kannst ihn also jederzeit ändern.",
+  "Staff see this name on your print jobs, so they know whose print it is.":
+    "Das Team sieht diesen Namen bei deinen Druckaufträgen und weiß so, wem der Druck gehört.",
+  "Other visitors never see it.": "Andere Besucher sehen ihn nie.",
+  "Other visitors can see it too.": "Andere Besucher können ihn auch sehen.",
+  "It's just a label: your private images and drafts belong to this browser, not to the name, so you can change it any time.":
+    "Er ist nur ein Etikett: Deine privaten Bilder und Entwürfe gehören zu diesem Browser, nicht zum Namen. Du kannst ihn also jederzeit ändern.",
   "Random name": "Zufälliger Name",
 
   // dialogs: about
@@ -71,6 +75,7 @@ export const de = {
   "Imported “{name}”.": "„{name}“ importiert.",
   "Delete the draft “{name}”?": "Den Entwurf „{name}“ löschen?",
   "All drafts": "Alle Entwürfe",
+  "My drafts": "Meine Entwürfe",
   "Kiosk's own": "Nur vom Kiosk",
   "Your drafts are saved for this browser only. Export one to continue on another device.":
     "Deine Entwürfe sind nur für diesen Browser gespeichert. Exportiere einen, um auf einem anderen Gerät weiterzumachen.",
@@ -180,6 +185,7 @@ export const de = {
   "Upload images (PNG, JPEG, WebP, SVG…)": "Bilder hochladen (PNG, JPEG, WebP, SVG…)",
   Upload: "Hochladen",
   "Import from a USB stick": "Von einem USB-Stick importieren",
+  "Your uploads are visible to everyone.": "Deine Uploads sind für alle sichtbar.",
   "Your uploads are private to this browser.": "Deine Uploads sind nur in diesem Browser sichtbar.",
   "All images": "Alle Bilder",
   Unsorted: "Unsortiert",
@@ -328,14 +334,14 @@ export const de = {
 
   // staff
   "PINs must match and have at least 4 digits.": "Die PINs müssen übereinstimmen und mindestens 4 Ziffern haben.",
-  "Logged out of the staff pages after 3 minutes without activity.":
-    "Nach 3 Minuten ohne Aktivität vom Team-Bereich abgemeldet.",
+  "Logged out of the staff pages after {n} minute without activity.": "Nach {n} Minute ohne Aktivität vom Team-Bereich abgemeldet.",
+  "Logged out of the staff pages after {n} minutes without activity.": "Nach {n} Minuten ohne Aktivität vom Team-Bereich abgemeldet.",
   "Reason for rejecting “{name}” (shown to {owner}):": "Grund für die Ablehnung von „{name}“ (sichtbar für {owner}):",
   "the submitter": "die einsendende Person",
   "Job rejected.": "Auftrag abgelehnt.",
   "Settings saved.": "Einstellungen gespeichert.",
   "PIN changed.": "PIN geändert.",
-  "Staff functions are only available at the kiosk itself.": "Team-Funktionen gibt es nur direkt am Kiosk.",
+  "Staff functions are not available on this device.": "Team-Funktionen sind auf diesem Gerät nicht verfügbar.",
   "Staff login": "Team-Anmeldung",
   "Set up the staff PIN": "Team-PIN einrichten",
   "Choose a PIN for FabLab staff. It is needed to approve prints and change settings.":
@@ -385,8 +391,36 @@ export const de = {
   Title: "Titel",
   "Default sticker width": "Standardbreite der Sticker",
   "Default gap between stickers": "Standardabstand zwischen Stickern",
-  "Jobs need staff approval (when off, jobs sent from this kiosk print directly)":
-    "Aufträge brauchen eine Freigabe durch das Team (wenn aus, werden Aufträge von diesem Kiosk direkt gedruckt)",
+  "Staff must approve": "Das Team muss freigeben",
+  "Print approval": "Druckfreigabe",
+  "every job": "jeden Auftrag",
+  "jobs from other devices, not from the kiosk": "Aufträge von anderen Geräten, nicht vom Kiosk",
+  "nothing: every job prints directly": "nichts: jeder Auftrag wird direkt gedruckt",
+  "Anyone who can open this page can then print without asking. Every cut file is still checked automatically.": "Dann können alle, die diese Seite öffnen können, ohne Rückfrage drucken. Jede Schnittdatei wird weiterhin automatisch geprüft.",
+  "Who sees what": "Sichtbarkeit",
+  "New images are visible to": "Neue Bilder sind sichtbar für",
+  "everyone if added at the kiosk, else only their browser": "alle, wenn am Kiosk hinzugefügt, sonst nur den eigenen Browser",
+  "everyone": "alle",
+  "only the browser that added them": "nur den Browser, der sie hinzugefügt hat",
+  "Drafts are visible to": "Entwürfe sind sichtbar für",
+  "only the browser that made them": "nur den Browser, der sie erstellt hat",
+  "everyone, who can also change and delete them": "alle, die sie auch ändern und löschen können",
+  "Private images in a shared draft are missing for others. Make new images visible to everyone to avoid that.": "Private Bilder in einem geteilten Entwurf fehlen bei anderen. Mache neue Bilder für alle sichtbar, um das zu vermeiden.",
+  "Names and previews in the print queue are visible to": "Namen und Vorschauen in der Druckwarteschlange sind sichtbar für",
+  "only the submitter and staff": "nur die einsendende Person und das Team",
+  "The kiosk shows everyone's private images, drafts and jobs without a staff login": "Der Kiosk zeigt private Bilder, Entwürfe und Aufträge aller auch ohne Team-Anmeldung",
+  "Changes to image visibility apply to new images. Existing ones stay as they are.": "Änderungen an der Sichtbarkeit von Bildern gelten für neue Bilder. Vorhandene bleiben, wie sie sind.",
+  "Staff access": "Team-Zugang",
+  "Staff can log in from": "Das Team kann sich anmelden",
+  "the kiosk only": "nur am Kiosk",
+  "the kiosk and listed devices": "am Kiosk und an eingetragenen Geräten",
+  "any device": "an jedem Gerät",
+  "Addresses or networks, separated by commas": "Adressen oder Netze, durch Kommas getrennt",
+  "The PIN is always needed. It is sent unencrypted over the network, so choose a long one and only allow this on a network you trust.": "Die PIN ist immer nötig. Sie wird unverschlüsselt über das Netzwerk gesendet: Wähle eine lange PIN und erlaube das nur in einem Netzwerk, dem du vertraust.",
+  "Log out after this long without activity": "Abmelden nach dieser Zeit ohne Aktivität",
+  "The staff PIN has to be set at the kiosk first.": "Die Team-PIN muss zuerst am Kiosk eingerichtet werden.",
+  "Default cutline shape": "Standardform der Schnittlinie",
+  "Applies to newly added images; each image can still be changed. An SVG's own cutline is used instead, except with “Don't cut”.": "Gilt für neu hinzugefügte Bilder; jedes Bild lässt sich weiterhin ändern. Hat ein SVG eine eigene Schnittlinie, wird diese verwendet, außer bei „Nicht schneiden“.",
   "Save settings": "Einstellungen speichern",
   "Change PIN": "PIN ändern",
   "Current PIN": "Aktuelle PIN",

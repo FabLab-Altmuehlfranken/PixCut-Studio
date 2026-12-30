@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: PixCut Studio
-Source: https://git.lewd.wtf/ciapa/pixcut-linux
+Source: https://github.com/FabLab-Altmuehlfranken/PixCut-Studio
 
 Files: *
 Copyright: the PixCut Studio authors
@@ -10,14 +10,14 @@ License: AGPL-3.0-or-later
  Free Software Foundation, either version 3 of the License, or (at your
  option) any later version.
  .
- The full text of the license is in /usr/share/doc/pixcut/LICENSE.
+ The full text of the license is in /usr/share/doc/pixcut-studio/LICENSE.
 
-Files: opt/pixcut/venv/lib/*/site-packages/pixcut/printer/*
+Files: opt/pixcut-studio/venv/lib/*/site-packages/pixcut_studio/printer/*
 Copyright: Dan Browder / Art Hax LLC
 License: MIT
- See opt/pixcut/venv/lib/*/site-packages/pixcut/printer/LICENSE.reference.
+ See opt/pixcut-studio/venv/lib/*/site-packages/pixcut_studio/printer/LICENSE.reference.
 
-Files: opt/pixcut/venv/lib/*/site-packages/*
+Files: opt/pixcut-studio/venv/lib/*/site-packages/*
 Comment: Bundled Python libraries (numpy, scipy, scikit-image, shapely,
  Pillow, FastAPI, ...), each under its own license; see the *.dist-info
  directories next to them.

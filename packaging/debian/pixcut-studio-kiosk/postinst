@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    systemd-sysusers pixcut-studio-kiosk.conf
+    systemd-tmpfiles --create pixcut-studio-kiosk.conf
+    # Settings of the "pixcut-kiosk" package (0.2.0 and older), which this replaces.
+    if [ -e /etc/default/pixcut-kiosk ] && [ ! -e /etc/default/pixcut-studio-kiosk ]; then
+        sed 's/^PIXCUT_URL=/PIXCUT_STUDIO_URL=/' /etc/default/pixcut-kiosk > /etc/default/pixcut-studio-kiosk
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        # The kiosk owns the screen: no login prompt on tty1, boot to the display.
+        systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+        if [ "$(systemctl get-default)" != graphical.target ]; then
+            systemctl set-default graphical.target >/dev/null 2>&1 || true
+        fi
+        systemctl enable pixcut-studio-kiosk.service >/dev/null 2>&1 || true
+        systemctl restart pixcut-studio-kiosk.service || true
+    fi
+fi
+exit 0

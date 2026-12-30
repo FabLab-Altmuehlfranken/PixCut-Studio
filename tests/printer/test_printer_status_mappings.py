@@ -1,7 +1,7 @@
 """Offline regression tests for printer state, substate, and alert messages."""
 import unittest
 
-from pixcut.printer.orchestrator import PixcutClient, _describe_alerts, _extract_alert_codes
+from pixcut_studio.printer.orchestrator import PixcutClient, _describe_alerts, _extract_alert_codes
 
 
 class PrinterStatusMappingTests(unittest.TestCase):

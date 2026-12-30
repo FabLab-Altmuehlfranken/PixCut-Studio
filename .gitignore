@@ -17,7 +17,7 @@ run-logs/
 *.log
 
 # Frontend build output is generated into the package at build time
-/src/pixcut/server/static/
+/src/pixcut_studio/server/static/
 
 # Reference implementation checkout (not part of this project)
 /reference/

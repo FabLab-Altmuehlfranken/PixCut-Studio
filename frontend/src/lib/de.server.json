@@ -93,8 +93,8 @@
   "the server is busy processing other requests; please try again": "der Server ist gerade ausgelastet; bitte versuche es noch einmal",
 
   "Staff setup is only allowed from the kiosk itself": "Die Team-PIN kann nur direkt am Kiosk eingerichtet werden",
-  "Staff login is only allowed from the kiosk itself": "Die Team-Anmeldung ist nur direkt am Kiosk möglich",
-  "Staff actions are only allowed from the kiosk itself": "Team-Funktionen sind nur direkt am Kiosk möglich",
+  "Staff login is not allowed from this device": "Die Team-Anmeldung ist von diesem Gerät aus nicht erlaubt",
+  "Staff actions are not allowed from this device": "Team-Funktionen sind von diesem Gerät aus nicht erlaubt",
   "Staff login required": "Team-Anmeldung erforderlich",
   "PIN already set": "Es ist bereits eine PIN gesetzt",
   "Wrong PIN": "Falsche PIN",
@@ -107,6 +107,7 @@
   "Input should be less than or equal to {n}": "Der Wert darf höchstens {n} sein",
   "Input should be greater than {n}": "Der Wert muss größer als {n} sein",
   "Input should be less than {n}": "Der Wert muss kleiner als {n} sein",
+  "not an IP address or network: {host}": "{host} ist keine IP-Adresse und kein Netz",
   "Input should be a valid {type}": "Der Wert fehlt oder hat den falschen Typ",
   "Input should be a valid {type}, {reason}": "Der Wert fehlt oder hat den falschen Typ",
   "pin: String should have at least {n} characters": "Die PIN muss mindestens {n} Zeichen haben",
@@ -124,6 +125,8 @@
   "default_sticker_width_mm": "Standardbreite der Sticker",
   "max_cut_length_mm": "maximale Schnittlänge",
   "kiosk_title": "Titel",
+  "staff_hosts": "Adressen für den Team-Zugang",
+  "staff_idle_minutes": "Abmeldezeit",
 
   "Ready": "Bereit",
   "Ready (simulated)": "Bereit (simuliert)",

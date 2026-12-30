@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api";
   import { dateTime, num, serverText, t, tn } from "../lib/i18n.svelte";
+  import { SHAPES } from "../lib/defaults";
   import { jobMessage, STATUS_LABEL } from "../lib/jobs";
   import { studio } from "../lib/state.svelte";
   import type { Job, PrinterStatus, StudioSettings } from "../lib/types";
@@ -10,6 +11,7 @@
   let loggingIn = $state(false);
   let printer = $state<PrinterStatus | null>(null);
   let settings = $state<StudioSettings | null>(null);
+  let staffHosts = $state(""); // settings.staff_hosts as text
   let tab = $state<"approve" | "queue" | "settings">("approve");
   let zoomJob = $state<string | null>(null);
   let pinOld = $state("");
@@ -33,7 +35,7 @@
         await api.login(pin);
       }
       pin = pin2 = "";
-      await studio.refreshInfo();
+      await studio.refreshAll(); // staff may see more than this device alone
       await loadSettings();
     } catch (e) {
       studio.error(e);
@@ -48,17 +50,18 @@
   }
 
   // Staff walked away with the Staff tab open: log out after a while without input.
-  const IDLE_LOGOUT_MS = 3 * 60_000;
+  const idleMinutes = $derived(studio.info?.staff_idle_minutes ?? 3);
   $effect(() => {
     if (!staff) return;
-    let timer = setTimeout(expire, IDLE_LOGOUT_MS);
+    const minutes = idleMinutes;
+    let timer = setTimeout(expire, minutes * 60_000);
     function expire() {
-      studio.toast(t("Logged out of the staff pages after 3 minutes without activity."));
+      studio.toast(tn(minutes, "Logged out of the staff pages after {n} minute without activity.", "Logged out of the staff pages after {n} minutes without activity."));
       void logout();
     }
     function bump() {
       clearTimeout(timer);
-      timer = setTimeout(expire, IDLE_LOGOUT_MS);
+      timer = setTimeout(expire, minutes * 60_000);
     }
     const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
     for (const e of events) window.addEventListener(e, bump, { passive: true });
@@ -71,6 +74,7 @@
   async function loadSettings() {
     try {
       settings = await api.settings();
+      staffHosts = settings.staff_hosts.join(", ");
     } catch {
       settings = null;
     }
@@ -120,8 +124,10 @@
   async function saveSettings() {
     if (!settings) return;
     try {
-      settings = await api.saveSettings($state.snapshot(settings));
-      await studio.refreshInfo();
+      const staff_hosts = staffHosts.split(/[\s,;]+/).filter(Boolean);
+      settings = await api.saveSettings({ ...$state.snapshot(settings), staff_hosts });
+      staffHosts = settings.staff_hosts.join(", ");
+      await studio.refreshAll();
       studio.toast(t("Settings saved."), "ok");
     } catch (e) {
       studio.error(e);
@@ -145,7 +151,9 @@
 
 <div class="page">
   {#if !studio.info?.staff_host}
-    <p class="muted">{t("Staff functions are only available at the kiosk itself.")}</p>
+    <p class="muted">{t("Staff functions are not available on this device.")}</p>
+  {:else if !studio.info.pin_set && !studio.info.kiosk}
+    <p class="muted">{t("The staff PIN has to be set at the kiosk first.")}</p>
   {:else if !staff}
     <div class="login">
       <h2>{t(studio.info?.pin_set ? "Staff login" : "Set up the staff PIN")}</h2>
@@ -274,7 +282,69 @@
           <label>{t("Title")} <input bind:value={settings.kiosk_title} maxlength="60" /></label>
           <label>{t("Default sticker width")} <span><input type="number" min="5" max="180" bind:value={settings.default_sticker_width_mm} /> mm</span></label>
           <label>{t("Default gap between stickers")} <span><input type="number" min="0" max="20" step="0.5" bind:value={settings.default_spacing_mm} /> mm</span></label>
-          <label class="check"><input type="checkbox" bind:checked={settings.require_approval} /> {t("Jobs need staff approval (when off, jobs sent from this kiosk print directly)")}</label>
+          <label>{t("Default cutline shape")}
+            <select bind:value={settings.default_cut_shape}>
+              {#each SHAPES as s (s.key)}<option value={s.key}>{t(s.label)}</option>{/each}
+            </select>
+          </label>
+          <p class="muted small">{t("Applies to newly added images; each image can still be changed. An SVG's own cutline is used instead, except with “Don't cut”.")}</p>
+        </fieldset>
+        <fieldset>
+          <legend>{t("Print approval")}</legend>
+          <label>{t("Staff must approve")}
+            <select bind:value={settings.approval}>
+              <option value="all">{t("every job")}</option>
+              <option value="remote">{t("jobs from other devices, not from the kiosk")}</option>
+              <option value="none">{t("nothing: every job prints directly")}</option>
+            </select>
+          </label>
+          {#if settings.approval === "none"}
+            <p class="muted small">{t("Anyone who can open this page can then print without asking. Every cut file is still checked automatically.")}</p>
+          {/if}
+        </fieldset>
+        <fieldset>
+          <legend>{t("Who sees what")}</legend>
+          <label>{t("New images are visible to")}
+            <select bind:value={settings.upload_visibility}>
+              <option value="kiosk">{t("everyone if added at the kiosk, else only their browser")}</option>
+              <option value="shared">{t("everyone")}</option>
+              <option value="private">{t("only the browser that added them")}</option>
+            </select>
+          </label>
+          <label>{t("Drafts are visible to")}
+            <select bind:value={settings.draft_visibility}>
+              <option value="private">{t("only the browser that made them")}</option>
+              <option value="shared">{t("everyone, who can also change and delete them")}</option>
+            </select>
+          </label>
+          {#if settings.draft_visibility === "shared" && settings.upload_visibility !== "shared"}
+            <p class="muted small">{t("Private images in a shared draft are missing for others. Make new images visible to everyone to avoid that.")}</p>
+          {/if}
+          <label>{t("Names and previews in the print queue are visible to")}
+            <select bind:value={settings.queue_visibility}>
+              <option value="private">{t("only the submitter and staff")}</option>
+              <option value="shared">{t("everyone")}</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" bind:checked={settings.kiosk_sees_all} /> {t("The kiosk shows everyone's private images, drafts and jobs without a staff login")}</label>
+          <p class="muted small">{t("Changes to image visibility apply to new images. Existing ones stay as they are.")}</p>
+        </fieldset>
+        <fieldset>
+          <legend>{t("Staff access")}</legend>
+          <label>{t("Staff can log in from")}
+            <select bind:value={settings.staff_access}>
+              <option value="kiosk">{t("the kiosk only")}</option>
+              <option value="listed">{t("the kiosk and listed devices")}</option>
+              <option value="any">{t("any device")}</option>
+            </select>
+          </label>
+          {#if settings.staff_access === "listed"}
+            <label>{t("Addresses or networks, separated by commas")} <input bind:value={staffHosts} placeholder="192.168.1.20, 10.0.5.0/24" /></label>
+          {/if}
+          {#if settings.staff_access !== "kiosk"}
+            <p class="muted small">{t("The PIN is always needed. It is sent unencrypted over the network, so choose a long one and only allow this on a network you trust.")}</p>
+          {/if}
+          <label>{t("Log out after this long without activity")} <span><input type="number" min="1" max="60" bind:value={settings.staff_idle_minutes} /> min</span></label>
         </fieldset>
         <div class="row"><button class="primary" onclick={saveSettings}>{t("Save settings")}</button></div>
         <fieldset>
@@ -445,6 +515,9 @@
   }
   fieldset input[type="number"] {
     width: 90px;
+  }
+  fieldset select {
+    max-width: 60%;
   }
   .lightbox {
     position: fixed;

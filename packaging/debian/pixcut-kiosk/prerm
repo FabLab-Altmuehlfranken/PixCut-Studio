@@ -1,7 +1,0 @@
-#!/bin/sh
-set -e
-if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl stop pixcut-kiosk.service || true
-    systemctl disable pixcut-kiosk.service >/dev/null 2>&1 || true
-fi
-exit 0

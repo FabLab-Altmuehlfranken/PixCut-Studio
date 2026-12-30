@@ -10,9 +10,9 @@ from unittest import mock
 
 from PIL import Image
 
-from pixcut.printer import orchestrator
-from pixcut.printer.jpeg import encode_print_jpeg
-from pixcut.printer.orchestrator import (
+from pixcut_studio.printer import orchestrator
+from pixcut_studio.printer.jpeg import encode_print_jpeg
+from pixcut_studio.printer.orchestrator import (
     DEFAULT_CHUNK_DELAY_MS,
     JobConfig,
     PixcutClient,

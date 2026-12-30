@@ -1,0 +1,22 @@
+Package: pixcut-studio
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: PixCut Studio <https://github.com/FabLab-Altmuehlfranken/PixCut-Studio>
+Installed-Size: @SIZE@
+Depends: python@PYVER@, libusb-1.0-0, systemd, udev
+Recommends: exfatprogs, ntfs-3g
+Conflicts: pixcut
+Replaces: pixcut
+Suggests: pixcut-studio-kiosk
+Section: graphics
+Priority: optional
+Homepage: https://github.com/FabLab-Altmuehlfranken/PixCut-Studio
+Description: sticker sheet studio and print server for the Liene PixCut S1
+ PixCut Studio lays out stickers on a sheet, draws smooth cutlines and prints
+ and cuts them on a Liene PixCut S1 over USB. Several people can prepare
+ sheets at once from their own phones and laptops; staff approve the
+ prints.
+ .
+ This package runs the server (pixcut-studio.service, port 8000) and mounts USB
+ sticks read-only for importing images. Install pixcut-studio-kiosk for the
+ full-screen display on the machine itself. Settings: /etc/pixcut-studio/config.json.

@@ -1,0 +1,25 @@
+# Full-screen kiosk browser on the local display, in the cage Wayland
+# compositor (no desktop environment needed). Installed by pixcut-studio-kiosk.
+# Settings (PIXCUT_STUDIO_URL) go in /etc/default/pixcut-studio-kiosk.
+[Unit]
+Description=PixCut Studio kiosk display
+After=pixcut-studio.service systemd-user-sessions.service
+Wants=pixcut-studio.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=pixcut-studio-kiosk
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=-/etc/default/pixcut-studio-kiosk
+ExecStart=/usr/bin/cage -d -- /usr/lib/pixcut-studio/kiosk-browser.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

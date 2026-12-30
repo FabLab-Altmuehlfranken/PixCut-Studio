@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pixcut-studio"
-version = "0.2.0"
+version = "0.3.0"
 description = "Sticker sheet studio and print server for the Liene PixCut S1"
 readme = "README.md"
 license = "AGPL-3.0-or-later AND MIT"
-license-files = ["LICENSE", "src/pixcut/printer/LICENSE.reference"]
+license-files = ["LICENSE", "src/pixcut_studio/printer/LICENSE.reference"]
 requires-python = ">=3.11"
 dependencies = [
   "numpy>=1.26",
@@ -28,13 +28,13 @@ dependencies = [
 dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
-pixcut = "pixcut.cli:main"
+pixcut-studio = "pixcut_studio.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-pixcut = ["server/static/**/*", "printer/LICENSE.reference"]
+pixcut_studio = ["server/static/**/*", "printer/LICENSE.reference"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

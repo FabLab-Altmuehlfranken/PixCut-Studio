@@ -38,7 +38,7 @@
 
 {#if failed}
   <div class="fatal">
-    <h1>{t("Cannot reach the PixCut server")}</h1>
+    <h1>{t("Cannot reach the PixCut Studio server")}</h1>
     <p>{serverText(failed)}</p>
     <button onclick={() => location.reload()}>{t("Retry")}</button>
   </div>

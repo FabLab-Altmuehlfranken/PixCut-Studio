@@ -1,0 +1,19 @@
+Package: pixcut-studio-kiosk
+Version: @VERSION@
+Architecture: all
+Maintainer: PixCut Studio <https://github.com/FabLab-Altmuehlfranken/PixCut-Studio>
+Installed-Size: @SIZE@
+Depends: pixcut-studio (= @VERSION@), cage, chromium, curl, dbus, libpam-systemd | default-logind, fonts-dejavu-core, fonts-noto-color-emoji, libgl1-mesa-dri, systemd
+Conflicts: pixcut-kiosk
+Replaces: pixcut-kiosk
+Section: graphics
+Priority: optional
+Homepage: https://github.com/FabLab-Altmuehlfranken/PixCut-Studio
+Description: full-screen PixCut Studio display for a kiosk
+ Turns the machine into a PixCut Studio kiosk: on boot, the local screen shows
+ the app full screen (Chromium in the cage compositor, no desktop needed)
+ instead of a login prompt, and comes back by itself if the browser crashes.
+ Staff approve prints here.
+ .
+ Installing this package takes over the screen (tty1); removing it gives the
+ login prompt back. Settings: /etc/default/pixcut-studio-kiosk (PIXCUT_STUDIO_URL).

@@ -1,3 +1,0 @@
-# Liene PixCut S1 (USB 302c:3101): the "pixcut" group (the server) may use it,
-# nobody else. (pixcut package)
-SUBSYSTEM=="usb", ATTRS{idVendor}=="302c", ATTRS{idProduct}=="3101", MODE="0660", GROUP="pixcut"

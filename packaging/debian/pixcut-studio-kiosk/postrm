@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove)
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+            # give the screen back to a login prompt
+            systemctl enable getty@tty1.service >/dev/null 2>&1 || true
+            systemctl start getty@tty1.service || true
+        fi
+        ;;
+    purge)
+        rm -rf /var/lib/pixcut-studio-kiosk /etc/default/pixcut-studio-kiosk
+        ;;
+esac
+exit 0

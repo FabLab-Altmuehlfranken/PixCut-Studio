@@ -1,7 +1,7 @@
 # Copy to inventory.yml and adjust.
-pixcut_kiosks:
+pixcut_studio_kiosks:
   hosts:
-    pixcut-kiosk:
+    pixcut-studio-kiosk:
       ansible_host: 192.168.0.42
       ansible_user: fablab  # the user created during the Debian install
 
@@ -10,11 +10,11 @@ pixcut_kiosks:
       # ansible_become_method: su
 
   vars:
-    pixcut_timezone: Europe/Berlin
-    # Anything from `pixcut serve --print-config`:
-    pixcut_config:
+    pixcut_studio_timezone: Europe/Berlin
+    # Anything from `pixcut-studio serve --print-config`:
+    pixcut_studio_config:
       printer_backend: usb
       # cpu_workers: 2  # on a 1 GiB Raspberry Pi
     # Intel GPU firmware (needs "non-free-firmware" in /etc/apt/sources.list):
-    # pixcut_gpu_packages: [firmware-misc-nonfree]
-    # pixcut_firewall: true
+    # pixcut_studio_gpu_packages: [firmware-misc-nonfree]
+    # pixcut_studio_firewall: true

@@ -3,10 +3,10 @@
 A Linux sticker studio for the **Liene PixCut S1** photo/sticker printer with built-in cutter,
 made for a shared kiosk (e.g. at a FabLab): several people lay out sticker sheets at the same
 time — at the kiosk or from their own phone or laptop — and staff approve every print before it
-runs. Prints run one at a time, in order.
+runs (configurable). Prints run one at a time, in order.
 
-The USB protocol code (`src/pixcut/printer/`) is taken from the MIT-licensed
-reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder / Art Hax LLC; see
+The USB protocol code (`src/pixcut_studio/printer/`) is taken from the MIT-licensed
+reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan Browder / Art Hax LLC; see
 `docs/pixcut-usb-protocol.md`. Everything else is new.
 
 > **Status:** everything is covered by automated tests against a simulated printer. Printing and
@@ -31,6 +31,7 @@ reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder
 - **Merging** (per image, on by default): parts of an image closer than *merge gap* (e.g. the
   letters of a word) become one sticker, joined by smooth bridges if needed.
 - Other shapes: convex hull, rounded rectangle, circle, photo frame (with corner radius), no cut.
+  Staff choose the default shape for new images.
 - Optional coloured border (e.g. white) printed around the artwork.
 - **SVG cutlines:** an SVG's own cut layer is used as the cutline when present — any element
   whose id/class/layer name contains *cut*, *contour* or *outline* (e.g. `CutContour`), or a
@@ -65,9 +66,35 @@ reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder
   commands.
 - The submitter sees a notification in the UI when the job is approved, rejected, printed or failed.
 - Staff settings: knife pressure, perforated "pop-out" cuts (cuts through the backing),
-  sheet-edge margin, bleed, defaults, approval requirement, PIN.
+  sheet-edge margin, bleed, defaults (sticker size, gap, cutline shape), approval, visibility,
+  staff access, PIN.
+
+## Access and visibility settings
+
+Staff change these in *Staff → Settings*; they apply at once. The defaults are the strictest
+choice for a public space, except that the kiosk itself is trusted.
+
+| setting | choices (default first) |
+| --- | --- |
+| Staff must approve | every job · only jobs from other devices · nothing |
+| New images are visible to | everyone if added at the kiosk, else only their browser · everyone · only their browser |
+| Drafts are visible to | the browser that made them · everyone, who can also change and delete them |
+| Names and previews in the print queue | submitter and staff · everyone (notes and rejection reasons stay private) |
+| Kiosk shows everyone's private things without a staff login | on · off (then only while staff are logged in there) |
+| Staff can log in from | the kiosk · the kiosk and listed addresses/networks · any device |
+| Staff logout without activity | 3 minutes (1–60) |
+| Default cutline shape | follow artwork · convex hull · rounded rectangle · circle · image frame · don't cut |
+
+- Image visibility and the default cutline shape apply to images added from then on. Existing
+  images keep what they have.
+- The first PIN is always chosen at the kiosk, and USB import stays there.
+- Choosing a wider staff access does not make those devices a kiosk: they need the PIN for
+  everything. `admin_hosts` in the config file does make a device a kiosk, without a PIN for
+  images and drafts, so use it only for the kiosk machine itself.
 
 ## Security model
+
+This describes the default settings; see above for what staff can change.
 
 - The server listens on the LAN so phones and laptops can prepare sheets. Anyone who can reach
   it can upload images, prepare drafts and submit jobs. There are no user accounts.
@@ -86,11 +113,13 @@ reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder
   answer 404, as if they did not exist. Clearing the browser's cookies loses access to its
   private images and drafts; export a draft to move it to another device.
 - **Staff functions** (approve/reject/delete jobs, settings, USB import, raw job files) need
-  **both** a connection from an *admin host* (default: only `127.0.0.1`/`::1`, i.e. the kiosk
-  itself) **and** the staff PIN. The client address is taken from the TCP connection only;
-  `X-Forwarded-For` is ignored, so do not put the server behind a reverse proxy on the same
+  **both** a connection from an allowed device (default: only an *admin host*, `127.0.0.1`/`::1`,
+  i.e. the kiosk itself) **and** the staff PIN. The connection is plain HTTP, so a PIN entered on
+  another device can be read on the network: allow that only on a trusted one, with a long PIN.
+  The client address is taken from the TCP connection only; `X-Forwarded-For` is ignored, so do not put the server behind a reverse proxy on the same
   machine unless you change `admin_hosts` accordingly.
-- The PIN is stored as a PBKDF2 hash. Logins are rate-limited and locked after repeated failures.
+- The PIN is stored as a PBKDF2 hash. Logins are rate-limited and locked after repeated failures
+  (counted together for all devices other than the kiosk).
   Sessions are in memory (`HttpOnly`, `SameSite=Strict` cookies) and end on restart.
 - On the first visit to the *Staff* tab at the kiosk, you choose the PIN.
 - SVG files are rendered with resvg; entity declarations and external references are
@@ -98,15 +127,17 @@ reference implementation (`src/pixcut/printer/LICENSE.reference`) by Dan Browder
 
 ## Kiosk installation
 
-PixCut Studio ships as two Debian packages (Debian 13 "trixie", amd64), published to the
-Forgejo package registry by CI ([`.woodpecker/package.yml`](.woodpecker/package.yml)):
+PixCut Studio ships as two Debian packages (Debian 13 "trixie", amd64), attached to each
+[GitHub release](https://github.com/FabLab-Altmuehlfranken/PixCut-Studio/releases) by CI
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The files of the latest release are also
+a signed apt repository:
 
-- **`pixcut`**: the server, with its own Python environment in `/opt/pixcut/venv`.
-  - Creates the `pixcut` user, `/var/lib/pixcut` (data) and `/etc/pixcut/config.json` (settings;
+- **`pixcut-studio`**: the server, with its own Python environment in `/opt/pixcut-studio/venv`.
+  - Creates the `pixcut-studio` user, `/var/lib/pixcut-studio` (data) and `/etc/pixcut-studio/config.json` (settings;
     created once, never overwritten by updates).
-  - Runs `pixcut.service`.
+  - Runs `pixcut-studio.service`.
   - Adds the printer's udev rule and mounts USB sticks read-only under `/media/usb-<device>`.
-- **`pixcut-kiosk`**: the full-screen display.
+- **`pixcut-studio-kiosk`**: the full-screen display.
   - Runs Chromium in the `cage` Wayland compositor on tty1, so no desktop environment is needed.
     The browser restarts by itself if it crashes.
   - Removes the login prompt from tty1. Removing the package gives it back.
@@ -116,10 +147,11 @@ On a plain Debian netinst install (only "SSH server" selected), as root:
 ```sh
 apt install curl
 mkdir -p /etc/apt/keyrings
-curl -fsSL https://git.lewd.wtf/api/packages/ciapa/debian/repository.key -o /etc/apt/keyrings/pixcut.asc
-printf 'Types: deb\nURIs: https://git.lewd.wtf/api/packages/ciapa/debian\nSuites: trixie\nComponents: main\nSigned-By: /etc/apt/keyrings/pixcut.asc\n' \
-  > /etc/apt/sources.list.d/pixcut.sources
-apt update && apt install pixcut-kiosk      # or just "pixcut" for a server without a screen
+curl -fsSL https://github.com/FabLab-Altmuehlfranken/PixCut-Studio/releases/latest/download/pixcut-studio.asc \
+  -o /etc/apt/keyrings/pixcut-studio.asc
+printf 'Types: deb\nURIs: https://github.com/FabLab-Altmuehlfranken/PixCut-Studio/releases/latest/download\nSuites: ./\nSigned-By: /etc/apt/keyrings/pixcut-studio.asc\n' \
+  > /etc/apt/sources.list.d/pixcut-studio.sources
+apt update && apt install pixcut-studio-kiosk      # or just "pixcut-studio" for a server without a screen
 ```
 
 Or let [`deploy/ansible/`](deploy/ansible/README.md) do that. It also sets up automatic
@@ -130,9 +162,31 @@ updates, mDNS, a firewall, the time zone and GPU firmware.
 - **Running prints:** the server never stops in the middle of a print. An update, reboot or
   `systemctl stop` waits for the running sheet to finish, for up to `shutdown_print_wait_s`
   (15 min).
-- **Rollback:** `apt install pixcut=<version> pixcut-kiosk=<version>`.
-- **Releases:** only a `vX.Y.Z` tag publishes packages. Pushes and pull requests build them
-  in CI but publish nothing.
+- **Rollback:** the apt repository only offers the latest release. Download the older `.deb` files
+  from the releases page and run `apt install --allow-downgrades ./pixcut-studio*.deb`.
+
+**Upgrading from 0.2.0 or older** (packages `pixcut` and `pixcut-kiosk`, from the old repository):
+add the new repository as above, delete `/etc/apt/sources.list.d/pixcut.sources`, and install
+`pixcut-studio-kiosk` (or `pixcut-studio`). It replaces the old packages and takes over
+`/etc/pixcut/config.json` and the data in `/var/lib/pixcut`. The Ansible playbook does all of it;
+its inventory group is now `pixcut_studio_kiosks` and its variables start with `pixcut_studio_`.
+Renamed along with them: the command (`pixcut-studio`), the services, the system users, and
+`PIXCUT_URL` (`PIXCUT_STUDIO_URL`). The `.pixcut` draft files stay compatible.
+
+### Releases
+
+Only a `vX.Y.Z` tag publishes. Pushes to `main` and pull requests build the packages in CI and keep
+them as a workflow artifact. Before a release, set the version in `pyproject.toml`,
+`src/pixcut_studio/__init__.py` and `frontend/package.json`.
+
+The release job signs the apt repository with a key from the repository secret `APT_SIGNING_KEY`,
+and fails without it. To create it once (keep a backup: kiosks only trust this key):
+
+```sh
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-gen-key 'PixCut Studio packages' ed25519 sign never
+gpg --armor --export-secret-keys      # paste into Settings → Secrets and variables → Actions
+```
 
 **Building the packages by hand** (as CI does; needs Node.js and podman or docker):
 
@@ -140,18 +194,18 @@ updates, mDNS, a firewall, the time zone and GPU firmware.
 (cd frontend && npm ci && npm run build)
 mkdir -p dist
 podman run --rm -v "$PWD:/src:ro,Z" -v "$PWD/dist:/out:Z" docker.io/library/debian:trixie \
-  sh -c 'cp -a /src /build && /build/packaging/debian/build.sh 0.2.0 /out'
+  sh -c 'cp -a /src /build && /build/packaging/debian/build.sh 0.3.0 /out'
 ```
 
 Hardware: an x86 mini-PC (e.g. Dell OptiPlex) is the intended kiosk. A 1 GiB Raspberry Pi can
 run the server (`cpu_workers: 2`), but has no package yet (amd64 only) and is tight for Chromium.
 
-Useful config keys (`pixcut serve --print-config` prints all of them):
+Useful config keys (`pixcut-studio serve --print-config` prints all of them):
 
 | key | meaning |
 | --- | --- |
 | `host`, `port` | bind address; `0.0.0.0` lets other devices on the LAN in |
-| `admin_hosts` | addresses/CIDRs that may log in as staff (default: kiosk only) |
+| `admin_hosts` | addresses/CIDRs that count as the kiosk (default: the machine itself). For staff logins from more devices use the *Staff access* setting instead |
 | `printer_backend` | `usb` or `simulator` (`simulator_print_s`: how long a simulated print takes) |
 | `shutdown_print_wait_s` | on stop/update/reboot, how long a running print may finish first (default 900 s; the systemd unit allows 17 min) |
 | `removable_roots`, `removable_require_mount` | where USB sticks show up |
@@ -163,8 +217,8 @@ Useful config keys (`pixcut serve --print-config` prints all of them):
 ## Command line
 
 ```sh
-pixcut serve [--config FILE] [--host H] [--port P] [--data-dir D] [--simulate] [--admin-host ADDR]
-pixcut printer {scan,probe,query,send,job,convert} ...   # low-level tools from the reference
+pixcut-studio serve [--config FILE] [--host H] [--port P] [--data-dir D] [--simulate] [--admin-host ADDR]
+pixcut-studio printer {scan,probe,query,send,job,convert} ...   # low-level tools from the reference
 ```
 
 ## Development
@@ -172,36 +226,36 @@ pixcut printer {scan,probe,query,send,job,convert} ...   # low-level tools from 
 The repository lives in a synced folder, so keep the virtualenv and `node_modules` outside it:
 
 ```sh
-python3.12 -m venv /tmp/pixcut-dev/venv
-/tmp/pixcut-dev/venv/bin/pip install -e '.[dev]'
-/tmp/pixcut-dev/venv/bin/python -m pytest -q tests
+python3.12 -m venv /tmp/pixcut-studio-dev/venv
+/tmp/pixcut-studio-dev/venv/bin/pip install -e '.[dev]'
+/tmp/pixcut-studio-dev/venv/bin/python -m pytest -q tests
 
 cd frontend
-mkdir -p /tmp/pixcut-dev/fe && cp package*.json /tmp/pixcut-dev/fe/ && (cd /tmp/pixcut-dev/fe && npm ci)
-ln -s /tmp/pixcut-dev/fe/node_modules node_modules
+mkdir -p /tmp/pixcut-studio-dev/fe && cp package*.json /tmp/pixcut-studio-dev/fe/ && (cd /tmp/pixcut-studio-dev/fe && npm ci)
+ln -s /tmp/pixcut-studio-dev/fe/node_modules node_modules
 npm run check
-npm run build          # writes src/pixcut/server/static/ (needed before `pip install`)
+npm run build          # writes src/pixcut_studio/server/static/ (needed before `pip install`)
 npm run dev            # Vite dev server on :5173, proxies /api to :8000
 
-/tmp/pixcut-dev/venv/bin/pixcut serve --simulate --data-dir /tmp/pixcut-dev/data
+/tmp/pixcut-studio-dev/venv/bin/pixcut-studio serve --simulate --data-dir /tmp/pixcut-studio-dev/data
 ```
 
 ### Layout
 
 ```
-src/pixcut/
+src/pixcut_studio/
   printer/     USB transport, framing, job orchestration (from the reference), backends
   geometry/    media, image loading + background removal, cutlines, SVG import, PLT encode/validate, nesting
   sheet.py     sheet checks, rendering of print JPEG + cut file
   arrange.py   auto-arrange / fill
   library.py   image library + processing caches     drafts.py  drafts, export/import
   jobs.py      approval queue + single print worker  db.py      SQLite
-  server/      FastAPI app, staff auth               cli.py     `pixcut` command
+  server/      FastAPI app, staff auth               cli.py     `pixcut-studio` command
   access.py    who may see/change what               cpu.py     shared CPU limit (slots, parallel map)
 frontend/      Svelte 5 + TypeScript UI (src/lib/i18n.svelte.ts: languages; de.ts, de.server.json: German texts)
 deploy/        systemd units, kiosk launcher, udev rules, example config, ansible/
-packaging/     Debian packages (build.sh, version.sh, publish.sh)
-.woodpecker/   CI: tests, packages, publishing
+packaging/     Debian packages (build.sh, version.sh) and the apt repository (apt-repo.sh)
+.github/       CI: tests, packages, releases
 ```
 
 ## License
@@ -219,7 +273,7 @@ In short:
 - Products and services built on it must therefore give their improvements back. Keeping them
   closed needs a separate license from the copyright holders.
 
-The printer protocol code in `src/pixcut/printer/` comes from the reference implementation by Dan
+The printer protocol code in `src/pixcut_studio/printer/` comes from the reference implementation by Dan
 Browder / Art Hax LLC and stays under the MIT license
-([`src/pixcut/printer/LICENSE.reference`](src/pixcut/printer/LICENSE.reference)). It is used in
+([`src/pixcut_studio/printer/LICENSE.reference`](src/pixcut_studio/printer/LICENSE.reference)). It is used in
 this AGPL program as the MIT license allows.

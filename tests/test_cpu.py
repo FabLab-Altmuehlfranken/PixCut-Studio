@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from pixcut.cpu import CpuBusy, CpuLimiter
+from pixcut_studio.cpu import CpuBusy, CpuLimiter
 
 
 def test_limits_concurrency_and_queues_in_order():

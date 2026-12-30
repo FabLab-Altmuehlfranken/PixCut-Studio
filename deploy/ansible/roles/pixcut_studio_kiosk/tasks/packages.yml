@@ -1,0 +1,126 @@
+---
+# Left over from the pixcut_kiosk role (0.2.0 and older).
+- name: Remove the old PixCut package repository
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/pixcut.sources
+    - /etc/apt/keyrings/pixcut.asc
+    - /etc/apt/apt.conf.d/51pixcut-unattended-upgrades
+
+- name: Add the PixCut Studio package repository
+  when: pixcut_studio_apt_url | length > 0 and not pixcut_studio_deb_files
+  block:
+    - name: Create the keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download the repository signing key
+      ansible.builtin.get_url:
+        url: "{{ pixcut_studio_apt_key_url }}"
+        dest: /etc/apt/keyrings/pixcut-studio.asc
+        mode: "0644"
+      register: pixcut_studio_repo_key
+
+    - name: Add the repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/pixcut-studio.sources
+        content: |
+          # PixCut Studio packages (written by ansible, pixcut_studio_kiosk role)
+          Types: deb
+          URIs: {{ pixcut_studio_apt_url }}
+          Suites: ./
+          Signed-By: /etc/apt/keyrings/pixcut-studio.asc
+        mode: "0644"
+      register: pixcut_studio_repo
+
+    - name: Check whether apt knows the PixCut Studio packages
+      ansible.builtin.command: apt-cache show pixcut-studio
+      register: pixcut_studio_known
+      changed_when: false
+      failed_when: false
+
+    # Not cache_valid_time: the index was likely refreshed minutes ago, before
+    # the repository was there. Also after a failed run, when the repository
+    # is already in place but its index was never read.
+    - name: Read the repository's package index
+      ansible.builtin.apt:
+        update_cache: true
+      when: pixcut_studio_repo is changed or pixcut_studio_repo_key is changed or pixcut_studio_known.rc != 0
+
+    - name: Let unattended-upgrades install PixCut Studio releases
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/51pixcut-studio-unattended-upgrades
+        content: |
+          // written by ansible (pixcut_studio_kiosk role)
+          Unattended-Upgrade::Origins-Pattern {
+                  "origin=PixCut-Studio";
+          };
+        mode: "0644"
+      when: pixcut_studio_auto_update | bool and pixcut_studio_unattended_upgrades | bool
+
+- name: Install the PixCut Studio packages from the repository
+  ansible.builtin.apt:
+    name: "{{ 'pixcut-studio-kiosk' if pixcut_studio_kiosk_enabled | bool else 'pixcut-studio' }}"
+    state: present
+    cache_valid_time: 3600
+  when: not pixcut_studio_deb_files
+
+- name: Install the PixCut Studio packages from local files
+  when: pixcut_studio_deb_files | length > 0
+  block:
+    - name: Create a directory for the packages
+      ansible.builtin.file:
+        path: /var/cache/pixcut-studio-debs
+        state: directory
+        mode: "0755"
+
+    - name: Copy the packages
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/var/cache/pixcut-studio-debs/{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ pixcut_studio_deb_files }}"
+
+    # In one apt call, so apt orders pixcut-studio before pixcut-studio-kiosk (which depends
+    # on it) and pulls in their dependencies from the Debian mirror.
+    - name: Install the packages (with their dependencies)
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', 'install', '-y'] + (pixcut_studio_deb_files | map('basename') | map('regex_replace', '^', '/var/cache/pixcut-studio-debs/') | list) }}"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      register: pixcut_studio_deb_install
+      changed_when: "'0 upgraded, 0 newly installed' not in pixcut_studio_deb_install.stdout"
+
+- name: Write the server config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/pixcut-studio/config.json
+    owner: root
+    group: pixcut-studio
+    mode: "0640"
+  notify: Restart pixcut-studio
+
+- name: Point the kiosk display at another address
+  ansible.builtin.copy:
+    dest: /etc/default/pixcut-studio-kiosk
+    content: "PIXCUT_STUDIO_URL={{ pixcut_studio_kiosk_url }}\n"
+    mode: "0644"
+  when: pixcut_studio_kiosk_enabled | bool and pixcut_studio_kiosk_url | length > 0
+  notify: Restart kiosk
+
+- name: Install the GPU firmware / drivers
+  ansible.builtin.apt:
+    name: "{{ pixcut_studio_gpu_packages }}"
+    state: present
+  when: pixcut_studio_gpu_packages | length > 0
+  notify: Restart kiosk
+
+- name: Make sure the server runs
+  ansible.builtin.systemd_service:
+    name: pixcut-studio.service
+    enabled: true
+    state: started

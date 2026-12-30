@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    systemd-sysusers pixcut-studio.conf
+    # Take over from the "pixcut" package (0.2.0 and older), which apt has just
+    # removed (it conflicts): its config, then its images, drafts and jobs.
+    if [ -e /etc/pixcut/config.json ] && [ ! -e /etc/pixcut-studio/config.json ]; then
+        mkdir -p /etc/pixcut-studio
+        sed -e 's#"/var/lib/pixcut"#"/var/lib/pixcut-studio"#' \
+            -e 's#https://git\.lewd\.wtf/ciapa/pixcut-linux#https://github.com/FabLab-Altmuehlfranken/PixCut-Studio#' \
+            /etc/pixcut/config.json > /etc/pixcut-studio/config.json
+        chown root:pixcut-studio /etc/pixcut-studio/config.json
+        chmod 0640 /etc/pixcut-studio/config.json
+    fi
+    if [ -d /var/lib/pixcut ] && [ ! -e /var/lib/pixcut-studio ]; then
+        mv /var/lib/pixcut /var/lib/pixcut-studio || {
+            echo "pixcut-studio: could not move /var/lib/pixcut to /var/lib/pixcut-studio; move it by hand, then run: dpkg --configure -a" >&2
+            exit 1
+        }
+        chown -R pixcut-studio:pixcut-studio /var/lib/pixcut-studio
+    fi
+    # The config is the admin's: created once, never overwritten by upgrades.
+    if [ ! -e /etc/pixcut-studio/config.json ]; then
+        mkdir -p /etc/pixcut-studio
+        install -m 0640 -o root -g pixcut-studio /usr/share/pixcut-studio/config.example.json /etc/pixcut-studio/config.json
+    fi
+    if [ -d /run/udev ]; then
+        udevadm control --reload-rules || true
+        # printer permissions for an already plugged-in printer
+        udevadm trigger --subsystem-match=usb --attr-match=idVendor=302c || true
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable pixcut-studio.service >/dev/null 2>&1 || true
+        # On upgrades this waits for a running print to finish (see pixcut-studio.service).
+        systemctl restart pixcut-studio.service || true
+    fi
+fi
+exit 0

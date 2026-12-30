@@ -1,0 +1,45 @@
+---
+# ---------------------------------------------------------------- packages
+# The Debian repository with the pixcut-studio / pixcut-studio-kiosk packages: the files
+# of the latest GitHub release are a complete (flat) apt repository. Empty
+# pixcut_studio_apt_url = don't add a repository, e.g. when installing from
+# pixcut_studio_deb_files.
+pixcut_studio_apt_url: https://github.com/FabLab-Altmuehlfranken/PixCut-Studio/releases/latest/download
+pixcut_studio_apt_key_url: "{{ pixcut_studio_apt_url }}/pixcut-studio.asc"
+# Install these local .deb files (paths on the control machine) instead of
+# packages from the repository: for testing, or machines without internet.
+pixcut_studio_deb_files: []
+# Let unattended-upgrades install new PixCut Studio releases too (a running print
+# always finishes before the server restarts).
+pixcut_studio_auto_update: true
+
+# ---------------------------------------------------------------- server
+pixcut_studio_port: 8000
+# Written to /etc/pixcut-studio/config.json, merged over these defaults; any key from
+# `pixcut-studio serve --print-config` can go here.
+pixcut_studio_config: {}
+pixcut_studio_config_defaults:
+  host: "0.0.0.0"  # reachable from the LAN (phones, laptops)
+  port: "{{ pixcut_studio_port }}"
+  data_dir: /var/lib/pixcut-studio
+  admin_hosts: ["127.0.0.1", "::1"]  # what counts as the kiosk; staff access is a setting in the app
+  printer_backend: usb  # "simulator" for a test install without a printer
+  removable_roots: ["/media"]
+  removable_require_mount: true
+  max_upload_mb: 40
+  cpu_workers: null  # null = CPU cores - 1; use 2 on a 1 GiB Raspberry Pi
+
+# ---------------------------------------------------------------- kiosk display
+pixcut_studio_kiosk_enabled: true  # false: server only (package "pixcut-studio" instead of "pixcut-studio-kiosk")
+pixcut_studio_kiosk_url: ""  # default: http://127.0.0.1:8000/
+# Extra packages for the graphics hardware, e.g. ["firmware-misc-nonfree"] for
+# Intel GPUs (needs non-free-firmware in the apt sources) or
+# ["firmware-amd-graphics"] for AMD.
+pixcut_studio_gpu_packages: []
+
+# ---------------------------------------------------------------- system
+pixcut_studio_mdns: true  # announce <hostname>.local on the LAN (avahi)
+pixcut_studio_fast_boot: true  # 1 s boot menu, quiet kernel
+pixcut_studio_unattended_upgrades: true  # install Debian security updates automatically
+pixcut_studio_firewall: false  # nftables: allow only ssh, mDNS and the app port in
+pixcut_studio_timezone: ""  # e.g. "Europe/Berlin"; empty = leave as installed

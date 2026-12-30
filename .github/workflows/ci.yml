@@ -1,0 +1,87 @@
+# Tests, then the Debian packages (pixcut-studio, pixcut-studio-kiosk) for
+# Debian 13 / amd64. Pushes and pull requests build the packages as
+# <version>~dev<run> and keep them as a workflow artifact. A vX.Y.Z tag
+# publishes X.Y.Z as a GitHub release whose files are also a signed apt
+# repository; that needs the APT_SIGNING_KEY secret (README.md, "Releases").
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get -qq update && apt-get -qq install -y --no-install-recommends python3 python3-venv >/dev/null
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet '.[dev]'
+      - run: /tmp/venv/bin/python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npx svelte-check --threshold error
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-ui
+          path: src/pixcut_studio/server/static
+          retention-days: 7
+
+  package:
+    needs: [test, frontend]
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-ui
+          path: src/pixcut_studio/server/static
+      - run: packaging/debian/build.sh "$(packaging/debian/version.sh)" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debian-packages
+          path: dist/*.deb
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: debian-packages
+          path: dist
+      - name: Check the tag
+        run: echo "$GITHUB_REF_NAME" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends dpkg-dev apt-utils gnupg >/dev/null
+      - name: Make the apt repository
+        run: packaging/debian/apt-repo.sh dist
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+      - name: Publish the release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "PixCut Studio ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

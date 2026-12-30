@@ -15,10 +15,14 @@ export interface Info {
   edge_margin_mm: number;
   default_spacing_mm: number;
   default_sticker_width_mm: number;
-  require_approval: boolean;
+  require_approval: boolean; // for jobs sent from this device
+  uploads_public: boolean; // images added here are shared with everyone
+  sees_all_drafts: boolean;
+  names_shared: boolean; // other visitors see display names (on jobs or drafts)
+  staff_idle_minutes: number;
   printer_backend: string;
-  staff_host: boolean;
-  kiosk: boolean; // this browser runs on the kiosk itself: sees all drafts, uploads are public
+  staff_host: boolean; // staff may log in from this device
+  kiosk: boolean; // this browser runs on the kiosk itself
   cpu: { workers: number; busy: number; waiting: number };
   staff: boolean;
   pin_set: boolean;
@@ -204,6 +208,14 @@ export interface StudioSettings {
   default_spacing_mm: number;
   default_sticker_width_mm: number;
   max_cut_length_mm: number;
-  require_approval: boolean;
+  default_cut_shape: CutShape;
+  approval: "all" | "remote" | "none";
+  upload_visibility: "kiosk" | "shared" | "private";
+  draft_visibility: "private" | "shared";
+  queue_visibility: "private" | "shared";
+  kiosk_sees_all: boolean;
+  staff_access: "kiosk" | "listed" | "any";
+  staff_hosts: string[];
+  staff_idle_minutes: number;
   kiosk_title: string;
 }

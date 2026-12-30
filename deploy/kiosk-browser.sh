@@ -1,7 +1,7 @@
 #!/bin/sh
-# Started by pixcut-kiosk.service inside cage (installed as
-# /usr/lib/pixcut/kiosk-browser.sh). Waits for the server, then opens it full screen.
-URL="${PIXCUT_URL:-http://127.0.0.1:8000/}"
+# Started by pixcut-studio-kiosk.service inside cage (installed as
+# /usr/lib/pixcut-studio/kiosk-browser.sh). Waits for the server, then opens it full screen.
+URL="${PIXCUT_STUDIO_URL:-http://127.0.0.1:8000/}"
 
 # wait up to 60 s for the server; open anyway afterwards (the page retries)
 i=0
@@ -12,7 +12,7 @@ done
 
 BROWSER=$(command -v chromium || command -v chromium-browser)
 # A fresh profile each start: no restore bubbles, no leftover state.
-PROFILE=$(mktemp -d /tmp/pixcut-kiosk.XXXXXX)
+PROFILE=$(mktemp -d /tmp/pixcut-studio-kiosk.XXXXXX)
 exec "$BROWSER" \
   --kiosk --app="$URL" \
   --user-data-dir="$PROFILE" \

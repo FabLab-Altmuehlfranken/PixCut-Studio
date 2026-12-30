@@ -1,0 +1,31 @@
+# PixCut Studio server (installed by the pixcut-studio Debian package).
+[Unit]
+Description=PixCut Studio (sticker printer server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pixcut-studio
+Group=pixcut-studio
+ExecStart=/opt/pixcut-studio/venv/bin/pixcut-studio serve --config /etc/pixcut-studio/config.json
+Restart=on-failure
+RestartSec=3
+# A running print may finish before the server stops (shutdown_print_wait_s,
+# default 15 min); give it that long plus a margin.
+TimeoutStopSec=17min
+StateDirectory=pixcut-studio
+# Hardening: the server only needs its data dir, USB and read access to drives.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/pixcut-studio
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -6,12 +6,12 @@ import json
 import re
 from pathlib import Path
 
-from pixcut.geometry.media import MEDIA
-from pixcut.printer import orchestrator
-from pixcut.printer.orchestrator import PixcutClient
+from pixcut_studio.geometry.media import MEDIA
+from pixcut_studio.printer import orchestrator
+from pixcut_studio.printer.orchestrator import PixcutClient
 
 ROOT = Path(__file__).parents[1]
-SRC = ROOT / "src/pixcut"
+SRC = ROOT / "src/pixcut_studio"
 CATALOG = json.loads((ROOT / "frontend/src/lib/de.server.json").read_text(encoding="utf-8"))
 PLACEHOLDER = re.compile(r"\{\w+\}")
 KNOWN = {PLACEHOLDER.sub("{}", k) for k in CATALOG}
