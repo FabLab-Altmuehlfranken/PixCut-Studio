@@ -10,9 +10,9 @@ from typing import Dict, Iterable, List, Optional, Tuple
 import hashlib
 import io
 
-from .framing import chunk_payload, encode_json_command, parse_balanced_json
+from .framing import chunk_payload, encode_json_command, parse_balanced_json, take_json
 from .logging_utils import SessionLogger, hexdump
-from .transport import USBConfig, USBTransport
+from .transport import USBConfig, USBTransport, is_timeout
 
 log = logging.getLogger("pixcut_studio.orchestrator")
 MAX_JPG_BYTES = 1024 * 1024  # ~1 MiB device limit observed
@@ -491,7 +491,9 @@ class PixcutClient:
         self.transport.close()
 
     # --- low-level helpers -------------------------------------------------
-    def _send_json(self, obj: dict, expect_response: bool = True, quiet: bool = False) -> Optional[dict]:
+    def _send_json(
+        self, obj: dict, expect_response: bool = True, quiet: bool = False, timeout_s: float = 10.0
+    ) -> Optional[dict]:
         with self._lock:
             if obj.get("id") is None:
                 self._req_counter += 1
@@ -509,9 +511,15 @@ class PixcutClient:
                 return None
 
             buf = bytearray()
-            start = time.time()
+            deadline = time.time() + timeout_s
             while True:
-                chunk = self.transport.read(4096)
+                time_left = max(0.1, deadline - time.time())
+                try:
+                    chunk = self.transport.read(4096, timeout_ms=int(time_left * 1000))
+                except Exception as e:
+                    if not is_timeout(e):
+                        raise
+                    chunk = b""
                 if chunk:
                     if self.verbose and not quiet:
                         log.info("JSON IN  ep=0x%02x len=%d", self.transport.cfg.in_ep, len(chunk))
@@ -530,7 +538,7 @@ class PixcutClient:
                             return resp_obj
                         if resp_obj.get("id") == self.ids.get("last_req_id"):
                             return resp_obj
-                if time.time() - start > 10:
+                if time.time() >= deadline:
                     raise TimeoutError("timed out waiting for JSON response")
 
     def _send_data_chunks(
@@ -570,6 +578,7 @@ class PixcutClient:
                     raise TransferError(f"write failed on {label_prefix} chunk {idx}: {e}") from e
                 # Read ack (device sometimes responds without newline; scan for OK token)
                 ack_buf = bytearray()
+                ack = b""  # what arrived outside of JSON events
                 deadline = time.time() + ack_timeout
                 while time.time() < deadline:
                     # Use remaining time for timeout to avoid generating cancellation errors in USB capture
@@ -582,17 +591,16 @@ class PixcutClient:
                             timeout_ms=int(time_left * 1000),
                             endpoint=ep_in,
                         )
-                    except Exception:
+                    except Exception as e:
+                        if not is_timeout(e):
+                            raise TransferError(f"read failed on {label_prefix} chunk {idx}: {e}") from e
                         chunk_in = b""
                     if chunk_in:
                         ack_buf.extend(chunk_in)
                         
                         # Scan for interleaved JSON events (e.g. errors, heartbeats)
-                        while True:
-                            parsed = parse_balanced_json(ack_buf, 0)
-                            if not parsed:
-                                break
-                            obj, end = parsed
+                        events, ack = take_json(ack_buf)
+                        for obj in events:
                             self.logger.log_json("in", obj)
                             # If we caught an error event, raise immediately
                             if obj.get("method") == "event.rpt_err":
@@ -600,10 +608,8 @@ class PixcutClient:
                                 raise TransferError(
                                     f"device reported an error during {label_prefix} chunk {idx}: {obj}"
                                 )
-                            # Remove the consumed JSON bytes from the buffer so we can find the ACK
-                            del ack_buf[:end]
 
-                        if b"OK" in ack_buf or b"ER" in ack_buf:
+                        if b"OK" in ack or b"ER" in ack:
                             break
 
                     # Guard against buffer bloat if we can't parse (e.g. huge garbage)
@@ -614,10 +620,10 @@ class PixcutClient:
                 self.logger.log_bytes("in", f"{label_prefix}-ack-{idx:04d}", ack_bytes)
                 if not ack_bytes:
                     raise TransferError(f"no ack for {label_prefix} chunk {idx}")
-                elif b"ER" in ack_bytes:
-                    err_msg = ack_bytes.decode("utf-8", errors="replace").strip()
+                elif b"ER" in ack:
+                    err_msg = ack.decode("utf-8", errors="replace").strip()
                     raise TransferError(f"device returned error for {label_prefix} chunk {idx}: {err_msg}")
-                elif b"OK" not in ack_bytes:
+                elif b"OK" not in ack:
                     raise TransferError(f"unexpected ack for {label_prefix} chunk {idx}: {ack_bytes!r}")
                 else:
                     if self.verbose:
@@ -1115,7 +1121,12 @@ class PixcutClient:
         big_req = {"method": "get-prop", "params": ["big-data"]}
         if self.ids.get("big-data") is not None:
             big_req["id"] = self.ids["big-data"]
-        big_resp = self._send_json(big_req, expect_response=True)
+        try:
+            big_resp = self._send_json(big_req, expect_response=True)
+        except Exception as e:
+            # Diagnostics only: the print is done, so it must not be reported as failed.
+            log.warning("diagnostic query after the print failed: %s", e)
+            big_resp = None
         return {"last_info": info, "last_props": props, "big_data": big_resp}
 
     def send_command(self, obj: dict) -> dict:

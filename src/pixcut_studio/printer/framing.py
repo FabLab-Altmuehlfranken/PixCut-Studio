@@ -1,7 +1,7 @@
 import json
 import re
 import struct
-from typing import Generator, Iterable, Optional, Tuple
+from typing import Generator, Iterable, List, Optional, Tuple
 
 CMD_JSON_PREFIX = b"cmd json\n"
 CMD_DATA_PREFIX = b"cmd data EXTLEN="
@@ -13,14 +13,8 @@ def encode_json_command(obj: dict) -> bytes:
     return CMD_JSON_PREFIX + payload
 
 
-def parse_balanced_json(buf: bytes, start: int = 0) -> Optional[Tuple[dict, int]]:
-    """
-    Best-effort parser that walks braces and tolerates nulls/CR chars found in captures.
-    Returns (obj, end_offset) or None if no full JSON object is found.
-    """
-    i = buf.find(b"{", start)
-    if i < 0:
-        return None
+def _object_end(buf: bytes, i: int) -> Optional[int]:
+    """Offset just behind the {...} block that starts at i, or None if it is still incomplete."""
     depth = 0
     in_str = False
     esc = False
@@ -36,30 +30,62 @@ def parse_balanced_json(buf: bytes, start: int = 0) -> Optional[Tuple[dict, int]
             continue
         if c == 0x22:
             in_str = True
-            continue
-        if c == 0x7B:
+        elif c == 0x7B:
             depth += 1
         elif c == 0x7D:
             depth -= 1
             if depth == 0:
-                raw = buf[i : j + 1]
-                for candidate in (
-                    raw,
-                    raw.replace(b"\x00", b""),
-                    raw.replace(b"\x00", b"").replace(b"\r", b""),
-                ):
-                    try:
-                        return json.loads(candidate.decode("utf-8")), j + 1
-                    except Exception:
-                        pass
-                try:
-                    cleaned = bytes(
-                        b for b in raw if b in (9, 10, 13) or 32 <= b <= 126
-                    )
-                    return json.loads(cleaned.decode("utf-8")), j + 1
-                except Exception:
-                    return None
+                return j + 1
     return None
+
+
+def _load_object(raw: bytes) -> Optional[dict]:
+    """Decode one {...} block, tolerating nulls/CR chars found in captures."""
+    for candidate in (
+        raw,
+        raw.replace(b"\x00", b""),
+        raw.replace(b"\x00", b"").replace(b"\r", b""),
+        bytes(b for b in raw if b in (9, 10, 13) or 32 <= b <= 126),
+    ):
+        try:
+            return json.loads(candidate.decode("utf-8"))
+        except Exception:
+            pass
+    return None
+
+
+def parse_balanced_json(buf: bytes, start: int = 0) -> Optional[Tuple[dict, int]]:
+    """
+    Best-effort parser that walks braces and skips broken {...} blocks.
+    Returns (obj, end_offset) or None if no full JSON object is found.
+    """
+    while (i := buf.find(b"{", start)) >= 0:
+        end = _object_end(buf, i)
+        if end is None:
+            return None
+        obj = _load_object(buf[i:end])
+        if obj is not None:
+            return obj, end
+        start = end
+    return None
+
+
+def take_json(buf: bytearray) -> Tuple[List[dict], bytes]:
+    """
+    Remove all complete {...} blocks from buf. Returns the decoded objects and
+    the bytes outside of JSON (e.g. a chunk ACK), without a block that is still
+    arriving.
+    """
+    objs = []
+    while (i := buf.find(b"{")) >= 0:
+        end = _object_end(buf, i)
+        if end is None:
+            return objs, bytes(buf[:i])
+        obj = _load_object(bytes(buf[i:end]))
+        if obj is not None:
+            objs.append(obj)
+        del buf[i:end]
+    return objs, bytes(buf)
 
 
 def chunk_payload(

@@ -105,7 +105,7 @@ class UsbPrinter(PrinterBackend):
             client.open()
             resp = client._send_json(
                 {"method": "get-prop", "params": ["printer-state", "printer-sub-state", "printer-state-alerts", "media-size"]},
-                expect_response=True, quiet=True,
+                expect_response=True, quiet=True, timeout_s=5.0,
             ) or {}
         except Exception as exc:
             return {"connected": False, "state": "error", "label": "Cannot talk to printer", "detail": str(exc)}

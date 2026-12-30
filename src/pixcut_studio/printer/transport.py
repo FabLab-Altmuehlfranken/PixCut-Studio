@@ -249,6 +249,11 @@ class DummyTransport:
         return b""
 
 
+def is_timeout(exc: BaseException) -> bool:
+    """Whether a read just timed out. pyusb's timeout is an OSError, not a TimeoutError."""
+    return isinstance(exc, (TimeoutError, usb.core.USBTimeoutError))
+
+
 # --- discovery helpers ------------------------------------------------------
 KNOWN_IDS = [
     (0x302C, 0x3101),  # Observed PixCut S1 on macOS capture
