@@ -62,8 +62,8 @@ def test_old_settings_files_keep_their_approval_choice(tmp_path):
         f = tmp_path / "settings.json"
         f.write_text(json.dumps({"kp": 40, "require_approval": old}))
         store = SettingsStore(f)
-        assert store.get().approval == new and store.get().kp == 40
-        store.update(kp=41)
+        assert store.get().approval == new
+        store.update(kiosk_title="x")
         assert "require_approval" not in json.loads(f.read_text())
         assert SettingsStore(f).get().approval == new
 

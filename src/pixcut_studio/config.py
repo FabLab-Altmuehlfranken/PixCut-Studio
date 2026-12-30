@@ -4,7 +4,7 @@ Two layers:
 * ``ServerConfig``, deployment settings from a JSON file or CLI flags (bind
   address, data directory, which hosts may approve and print, printer backend).
 * ``StudioSettings``, operational settings that staff change from the admin
-  page (knife pressure, margins, who sees what, approval, staff access, PIN).
+  page (knife pressure presets, margins, who sees what, approval, staff access, PIN).
   Persisted in the data dir.
 """
 from __future__ import annotations
@@ -16,8 +16,9 @@ import json
 import os
 import secrets
 import threading
+import uuid
 from pathlib import Path
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -66,11 +67,27 @@ class ServerConfig(BaseModel):
         return cls()
 
 
+class CutPreset(BaseModel):
+    """Knife pressures for one material. Every printer uses one preset."""
+    name: str = Field(min_length=1, max_length=40)
+    kp: int = Field(ge=1, le=60)  # kiss cut: through the sticker, not the backing
+    perf_kp: int = Field(default=53, ge=1, le=60)  # perforation, through the backing
+
+
+DEFAULT_PRESET = "standard"
+# From docs/pixcut-usb-protocol.md: 42 is what the official app uses, 35 a
+# starting point for thinner material such as Oracal 651 vinyl.
+BUILTIN_PRESETS: Dict[str, CutPreset] = {
+    DEFAULT_PRESET: CutPreset(name="Sticker paper (standard)", kp=42),
+    "vinyl": CutPreset(name="Thin vinyl", kp=35),
+}
+
+
 class StudioSettings(BaseModel):
-    kp: int = Field(default=42, ge=1, le=60)  # kiss-cut knife pressure
+    # Staff's own presets, and built-in ones with changed pressures (same id)
+    presets: Dict[str, CutPreset] = Field(default_factory=dict)
     kp_max: int = Field(default=60, ge=1, le=100)  # validator limit for any KP in a cut file
     perf_enabled: bool = False
-    perf_kp: int = Field(default=53, ge=1, le=60)
     perf_dash_mm: float = Field(default=8.0, gt=0, le=50)
     perf_gap_mm: float = Field(default=0.05, gt=0, le=10)
     edge_margin_mm: float = Field(default=2.5, ge=1.0, le=20)  # cutlines stay this far inside the sheet
@@ -107,6 +124,13 @@ class StudioSettings(BaseModel):
             data = dict(data)
             old = data.pop("require_approval")
             data.setdefault("approval", "all" if old else "remote")
+        # Before presets there was one knife pressure for everything: keep it.
+        if isinstance(data, dict) and ("kp" in data or "perf_kp" in data):
+            data = dict(data)
+            std = BUILTIN_PRESETS[DEFAULT_PRESET]
+            old = CutPreset(name=std.name, kp=data.pop("kp", std.kp), perf_kp=data.pop("perf_kp", std.perf_kp))
+            if old != std:
+                data["presets"] = {DEFAULT_PRESET: old.model_dump(), **data.get("presets", {})}
         return data
 
     @field_validator("staff_hosts")
@@ -119,6 +143,23 @@ class StudioSettings(BaseModel):
             except ValueError:
                 raise ValueError(f"not an IP address or network: {h}") from None
         return out
+
+    def all_presets(self) -> Dict[str, CutPreset]:
+        """Built-in presets (with staff's changes), then staff's own ones."""
+        return {**BUILTIN_PRESETS, **self.presets}
+
+    def presets_out(self) -> List[Dict[str, Any]]:
+        out = []
+        for id, p in self.all_presets().items():
+            std = BUILTIN_PRESETS.get(id)
+            out.append({"id": id, **p.model_dump(), "changed": std is not None and p != std,
+                        "default": std.model_dump(exclude={"name"}) if std else None})
+        return out
+
+    def check_presets(self) -> None:
+        for p in self.all_presets().values():
+            if max(p.kp, p.perf_kp if self.perf_enabled else 0) > self.kp_max:
+                raise ValueError(f"The preset “{p.name}” has a higher knife pressure than {self.kp_max}. Change the preset first.")
 
     def policy(self) -> Policy:
         return Policy(self.upload_visibility, self.draft_visibility, self.queue_visibility, self.kiosk_sees_all)
@@ -145,7 +186,7 @@ class SettingsStore:
 
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         if path.exists():
             self._settings = StudioSettings.model_validate_json(path.read_text())
         else:
@@ -160,9 +201,44 @@ class SettingsStore:
             data = self._settings.model_dump()
             data.update(changes)
             new = StudioSettings.model_validate(data)
+            if (new.kp_max, new.perf_enabled) != (self._settings.kp_max, self._settings.perf_enabled):
+                new.check_presets()
             _atomic_write(self.path, new.model_dump_json(indent=2))
             self._settings = new
             return new.model_copy(deep=True)
+
+
+    def save_preset(self, preset: CutPreset, preset_id: Optional[str] = None) -> None:
+        """Add a preset, or change the one with this id. Built-in ones keep their name."""
+        with self._lock:
+            s = self._settings
+            presets = s.all_presets()
+            if preset_id is None:
+                preset_id = uuid.uuid4().hex
+            elif preset_id not in presets:
+                raise KeyError(preset_id)
+            name = BUILTIN_PRESETS[preset_id].name if preset_id in BUILTIN_PRESETS else preset.name.strip()
+            if not name:
+                raise ValueError("The preset needs a name.")
+            if any(p.name.casefold() == name.casefold() for id, p in presets.items() if id != preset_id):
+                raise ValueError("There is already a preset with this name.")
+            if max(preset.kp, preset.perf_kp) > s.kp_max:
+                raise ValueError(f"The knife pressure can be at most {s.kp_max}.")
+            changed = {**s.presets, preset_id: preset.model_copy(update={"name": name})}
+            if changed[preset_id] == BUILTIN_PRESETS.get(preset_id):
+                del changed[preset_id]
+            self.update(presets={k: p.model_dump() for k, p in changed.items()})
+
+    def remove_preset(self, preset_id: str) -> None:
+        """Delete a preset; a built-in one goes back to its default pressures."""
+        with self._lock:
+            s = self._settings
+            if preset_id not in s.all_presets():
+                raise KeyError(preset_id)
+            std = BUILTIN_PRESETS.get(preset_id)
+            if std and std.kp > s.kp_max:
+                raise ValueError(f"The knife pressure can be at most {s.kp_max}.")
+            self.update(presets={k: p.model_dump() for k, p in s.presets.items() if k != preset_id})
 
 
 def _atomic_write(path: Path, text: str) -> None:

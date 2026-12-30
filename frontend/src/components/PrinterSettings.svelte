@@ -4,9 +4,15 @@
   import { mediaLabel, serverText, t } from "../lib/i18n.svelte";
   import { printers } from "../lib/printers.svelte";
   import { studio } from "../lib/state.svelte";
-  import type { Printer, PrinterPatch } from "../lib/types";
+  import type { CutPresets, Printer, PrinterPatch } from "../lib/types";
+  import PresetSettings from "./PresetSettings.svelte";
 
   const media = $derived(studio.info?.media ?? []);
+  let cut = $state<CutPresets | null>(null);
+  $effect(() => {
+    api.presets().then((r) => (cut = r), (e) => studio.error(e));
+  });
+  const cuts = (p: Printer) => media.find((m) => m.key === p.paper)?.can_cut ?? true;
 
   async function save(p: Printer, patch: PrinterPatch, input: HTMLInputElement | HTMLSelectElement) {
     try {
@@ -16,6 +22,7 @@
       studio.error(e);
       // put the old value back
       if (input instanceof HTMLInputElement && input.type === "checkbox") input.checked = p.enabled;
+      else if (patch.preset) input.value = p.preset ?? "";
       else if (patch.material) input.value = p.material ?? "auto";
       else input.value = patch.name !== undefined ? p.name : String(p.priority);
     }
@@ -65,6 +72,13 @@
           <p class="small {printers.list.length > 1 ? 'warn' : 'muted'}">{t("This printer does not say which paper is loaded, so it gets every job. Choose the paper here, and change it when you load another one.")}</p>
         {/if}
       {/if}
+      {#if cut && cuts(p)}
+        <label>{t("Knife pressure preset")}
+          <select value={p.preset} onchange={(e) => save(p, { preset: e.currentTarget.value }, e.currentTarget)}>
+            {#each cut.presets as c (c.id)}<option value={c.id}>{serverText(c.name)} ({c.kp})</option>{/each}
+          </select>
+        </label>
+      {/if}
       <label>{t("Priority (higher prints first)")}
         <input type="number" min="0" max="99" value={p.priority} onchange={(e) => setPriority(p, e.currentTarget)} />
       </label>
@@ -79,6 +93,7 @@
   {:else}
     <p class="muted">{t("No printer connected")}{#if printers.error}: {serverText(printers.error)}{/if}</p>
   {/each}
+  {#if cut}<PresetSettings bind:cut />{/if}
 </div>
 
 <style>

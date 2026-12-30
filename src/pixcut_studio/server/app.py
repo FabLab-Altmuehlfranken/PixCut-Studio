@@ -10,7 +10,7 @@ import secrets
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Sequence
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -21,7 +21,7 @@ from .. import __version__
 from ..access import Viewer
 from ..arrange import arrange
 from ..cpu import CPU, CpuBusy
-from ..config import ServerConfig, SettingsStore, StudioSettings, check_pin, hash_pin
+from ..config import BUILTIN_PRESETS, CutPreset, ServerConfig, SettingsStore, StudioSettings, check_pin, hash_pin
 from ..db import Database
 from ..drafts import DraftConflict, Drafts
 from ..geometry.media import MEDIA
@@ -40,6 +40,9 @@ _ID_RE = re.compile(r"[0-9a-f]{32}")  # asset / draft ids (uuid4 hex)
 
 # Words the UI adds to names of copies and imports, in the user's language.
 _LABEL = {"max_length": 20, "pattern": r"^[\w ()-]+$"}
+
+# Settings that are not part of /api/admin/settings
+OWN_ENDPOINT = {"pin_hash", "presets"}
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -210,6 +213,7 @@ class PrinterPatch(BaseModel):
     name: Optional[str] = Field(default=None, max_length=40)
     material: Optional[str] = None  # "auto", "any" or a media key
     priority: Optional[int] = Field(default=None, ge=0, le=MAX_PRIORITY)
+    preset: Optional[str] = None  # knife pressure preset id
     enabled: Optional[bool] = None
 
 
@@ -811,6 +815,8 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
 
     @app.patch("/api/printers/{printer_id}", dependencies=[Depends(staff)])
     def printer_update(printer_id: str, body: PrinterPatch) -> Dict[str, str]:
+        if body.preset is not None and body.preset not in studio.settings.get().all_presets():
+            raise HTTPException(400, "preset not found")
         try:
             studio.printers.update(printer_id, **body.model_dump(exclude_none=True))
         except KeyError:
@@ -829,6 +835,40 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         except PrinterError as exc:
             raise HTTPException(409, str(exc)) from None
         return {"status": "deleted"}
+
+    # ------------------------------------------------------------------ knife pressure presets
+    def _presets_out() -> Dict[str, Any]:
+        s = studio.settings.get()
+        return {"presets": s.presets_out(), "kp_max": s.kp_max}
+
+    def _change_preset(change: Callable[[], None]) -> Dict[str, Any]:
+        try:
+            change()
+        except KeyError:
+            raise HTTPException(404, "preset not found") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return bumped(_presets_out())
+
+    @app.get("/api/admin/presets", dependencies=[Depends(staff)])
+    def presets() -> Dict[str, Any]:
+        return _presets_out()
+
+    @app.post("/api/admin/presets", dependencies=[Depends(staff)])
+    def preset_add(body: CutPreset) -> Dict[str, Any]:
+        return _change_preset(lambda: studio.settings.save_preset(body))
+
+    @app.put("/api/admin/presets/{preset_id}", dependencies=[Depends(staff)])
+    def preset_change(preset_id: str, body: CutPreset) -> Dict[str, Any]:
+        return _change_preset(lambda: studio.settings.save_preset(body, preset_id))
+
+    @app.delete("/api/admin/presets/{preset_id}", dependencies=[Depends(staff)])
+    def preset_remove(preset_id: str) -> Dict[str, Any]:
+        """Delete a preset, or reset a built-in one."""
+        users = [] if preset_id in BUILTIN_PRESETS else studio.printers.using_preset(preset_id)
+        if users:
+            raise HTTPException(409, f"This preset is still used by: {', '.join(users)}")
+        return _change_preset(lambda: studio.settings.remove_preset(preset_id))
 
     # ------------------------------------------------------------------ staff
     def _login_response(token: str) -> JSONResponse:
@@ -874,12 +914,12 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
 
     @app.get("/api/admin/settings", dependencies=[Depends(staff)])
     def admin_settings() -> Dict[str, Any]:
-        return studio.settings.get().model_dump(exclude={"pin_hash"})
+        return studio.settings.get().model_dump(exclude=OWN_ENDPOINT)
 
     @app.put("/api/admin/settings", dependencies=[Depends(staff)])
     def admin_settings_put(body: Dict[str, Any]) -> Dict[str, Any]:
         body.pop("pin_hash", None)
-        allowed = set(StudioSettings.model_fields) - {"pin_hash"}
+        allowed = set(StudioSettings.model_fields) - OWN_ENDPOINT
         unknown = set(body) - allowed
         if unknown:
             raise HTTPException(400, f"unknown settings: {', '.join(sorted(unknown))}")
@@ -891,7 +931,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
             raise HTTPException(400, str(own or exc)) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
-        return bumped(s.model_dump(exclude={"pin_hash"}))
+        return bumped(s.model_dump(exclude=OWN_ENDPOINT))
 
     # ------------------------------------------------------------------ frontend
     if STATIC_DIR.is_dir() and (STATIC_DIR / "index.html").exists():

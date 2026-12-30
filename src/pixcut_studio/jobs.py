@@ -8,9 +8,11 @@ Lifecycle::
        +--cancel--> cancelled (owner or staff, before printing starts)
 
 The print and cut files are generated once, at submission, from the sheet
-snapshot, and stored with the job. Staff approve exactly those bytes (preview
-drawn from the parsed cut file), and the cut file is validated again with the
-current safety limits right before it is sent.
+snapshot, and stored with the job. Staff approve exactly those cut paths (preview
+drawn from the parsed cut file). Only the knife pressure is still open: it
+depends on the material in the printer that takes the job, so it is filled in
+from that printer's preset when the print starts. The resulting file is
+validated with the current safety limits right before it is sent.
 
 Several printers share the queue. Jobs are handed out oldest first, each to the
 printer that is ready, has the right paper and has the highest priority; equal
@@ -20,6 +22,7 @@ waits and lets the jobs behind it pass.
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import threading
 import time
@@ -27,14 +30,13 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from .config import SettingsStore, StudioSettings
+from .config import BUILTIN_PRESETS, DEFAULT_PRESET, CutPreset, SettingsStore, StudioSettings
 from .access import Viewer, or_kiosk
 from .db import Database, now
 from .geometry.media import get_media
 from .geometry.plt import PerfSettings, PltLimits, validate_plt
 from .library import Library
 from .model import Sheet
-from .printer.backend import PrinterBackend
 from .printer.pool import Printer, PrinterPool, choose
 from .sheet import build_artifacts
 
@@ -48,9 +50,20 @@ class JobError(ValueError):
     pass
 
 
-def limits_from(s: StudioSettings) -> PltLimits:
-    return PltLimits(kp_min=1, kp_max=s.kp_max, edge_margin_mm=max(0.5, s.edge_margin_mm - 0.5),
+def limits_from(s: StudioSettings, pressure: bool = True) -> PltLimits:
+    """Safety limits for a cut file; without ``pressure`` for one whose knife
+    pressure is not final yet."""
+    return PltLimits(kp_min=1, kp_max=s.kp_max if pressure else 100, edge_margin_mm=max(0.5, s.edge_margin_mm - 0.5),
                      max_cut_length_mm=s.max_cut_length_mm)
+
+
+def with_pressure(plt: str, report: Dict[str, Any], preset: CutPreset) -> str:
+    """The stored cut file with the knife pressures of ``preset``."""
+    kiss, perf = report["kp"], (report.get("perf") or {}).get("kp")
+    if perf == kiss:  # made by an older version with one pressure for both: cannot tell them apart
+        return plt
+    new = {kiss: preset.kp, perf: preset.perf_kp}
+    return re.sub(r"\bKP(\d+)\b", lambda m: f"KP{new[int(m[1])]}", plt)
 
 
 class JobQueue:
@@ -100,6 +113,9 @@ class JobQueue:
         full = v.sees_owner_of(j)
         named = v.sees_job(j)
         report = j.get("report") or {}
+        cut = report.get("plt")
+        if cut and j["status"] in ("pending", "queued"):
+            cut = {**cut, "kp_values": []}  # not known before a printer has the job
         position = None
         if j["status"] == "queued":
             ahead = self.db.one("SELECT COUNT(*) AS n FROM jobs WHERE status='queued' AND approved_at < ?",
@@ -121,7 +137,8 @@ class JobQueue:
             "media": (j["sheet"] or {}).get("media"),
             "count": len((j["sheet"] or {}).get("placements", [])),
             "issues": report.get("issues", []) if full else [],
-            "cut": report.get("plt") if full else None,
+            "cut": cut if full else None,
+            "preset": report.get("preset", "") if full else "",
             "jpeg_bytes": report.get("jpeg_bytes"),
             "created_at": j["created_at"],
             "approved_at": j["approved_at"],
@@ -150,8 +167,10 @@ class JobQueue:
         Raises JobError with the blocking issues if the sheet cannot be printed.
         """
         s = self.settings.get()
-        perf = PerfSettings(s.perf_enabled, s.perf_kp, s.perf_dash_mm, s.perf_gap_mm)
-        art = build_artifacts(sheet, self.library, kp=s.kp, perf=perf, limits=limits_from(s),
+        # Placeholder pressures, replaced in _print(); they must differ from each other
+        std = BUILTIN_PRESETS[DEFAULT_PRESET]
+        perf = PerfSettings(s.perf_enabled, std.perf_kp, s.perf_dash_mm, s.perf_gap_mm)
+        art = build_artifacts(sheet, self.library, kp=std.kp, perf=perf, limits=limits_from(s, pressure=False),
                               edge_margin_mm=s.edge_margin_mm, bleed_mm=s.bleed_mm)
         errors = [i.message for i in art.issues if i.level == "error"]
         if art.plt_report and not art.plt_report.ok:
@@ -172,7 +191,7 @@ class JobQueue:
             "plt": art.plt_report.to_dict() if art.plt_report else None,
             "jpeg_bytes": len(art.jpeg),
             "jpeg_quality": art.jpeg_quality,
-            "kp": s.kp,
+            "kp": std.kp,
             "perf": perf.__dict__ if perf.enabled else None,
         }
         t = now()
@@ -235,7 +254,7 @@ class JobQueue:
         if not media.can_cut:
             return
         plt_path = self.dir / j["id"] / "cut.plt"
-        rep = validate_plt(plt_path.read_text(encoding="ascii"), media, limits_from(self.settings.get()))
+        rep = validate_plt(plt_path.read_text(encoding="ascii"), media, limits_from(self.settings.get(), pressure=False))
         if not rep.ok:
             raise JobError("cut file failed the safety check: " + "; ".join(rep.errors))
 
@@ -342,7 +361,7 @@ class JobQueue:
 
     def _run(self, job: Dict[str, Any], printer_id: str) -> None:
         try:
-            self._print(job, self.printers.backend(printer_id))
+            self._print(job, printer_id)
         except Exception:
             log.exception("job %s", job["id"])
         finally:
@@ -350,16 +369,25 @@ class JobQueue:
                 self._running.pop(printer_id, None)
             self.wake()
 
-    def _print(self, job: Dict[str, Any], printer: PrinterBackend) -> None:
+    def _print(self, job: Dict[str, Any], printer_id: str) -> None:
         job_id = job["id"]
         media = get_media(job["sheet"]["media"])
         d = self.dir / job_id
-        plt = d / "cut.plt" if media.can_cut else None
+        plt = None
         try:
-            if plt is not None:
-                rep = validate_plt(plt.read_text(encoding="ascii"), media, limits_from(self.settings.get()))
+            printer = self.printers.backend(printer_id)
+            if media.can_cut:
+                s = self.settings.get()
+                preset = s.all_presets().get(self.printers.preset_of(printer_id))
+                if preset is None:
+                    raise JobError("The printer's knife pressure preset no longer exists. Choose another one.")
+                text = with_pressure((d / "cut.plt").read_text(encoding="ascii"), job["report"], preset)
+                rep = validate_plt(text, media, limits_from(s))
                 if not rep.ok:
                     raise JobError("cut file failed the safety check: " + "; ".join(rep.errors))
+                plt = d / "sent.plt"
+                plt.write_text(text, encoding="ascii")
+                self._set(job_id, report={**job["report"], "plt": rep.to_dict(), "preset": preset.name})
 
             def progress(msg: str, frac: Optional[float]) -> None:
                 self._set(job_id, message=msg[:300], progress=frac)

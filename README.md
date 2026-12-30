@@ -10,8 +10,8 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
 `docs/pixcut-usb-protocol.md`. Everything else is new.
 
 > **Status:** printing and cutting are validated on real printers; automated tests run against a
-> simulated one. With a new kind of sticker paper, check the knife pressure in *Staff → Settings* on
-> a test sheet first.
+> simulated one. With a new kind of sticker paper, set the knife pressure in *Staff → Printers* and
+> try it on a test sheet first.
 
 ## Features
 
@@ -65,7 +65,7 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
   sheet margin, path/point/length limits. Uploaded or crafted files cannot inject printer
   commands.
 - The submitter sees a notification in the UI when the job is approved, rejected, printed or failed.
-- Staff settings: knife pressure, perforated "pop-out" cuts (cuts through the backing),
+- Staff settings: knife pressure limit, perforated "pop-out" cuts (cuts through the backing),
   sheet-edge margin, bleed, defaults (sticker size, gap, cutline shape), approval, visibility,
   staff access, PIN.
 
@@ -78,6 +78,11 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
   - **Loaded paper:** a printer only gets jobs for its paper. The PixCut S1 does not reliably report
     what is loaded, so choose it here and change it when you load another paper. *Detect
     automatically* uses what the printer reports, and sends every job if it reports nothing usable.
+  - **Knife pressure preset:** one preset per material, each with a pressure for the kiss cut and
+    one for the perforation. *Sticker paper* (42) and *Thin vinyl* (35, a starting point to test) are
+    built in; staff can change their pressures, reset them, and add their own presets. The pressure
+    of the printer that takes the job is filled in when the print starts, so a changed preset also
+    applies to jobs that were already waiting.
   - **Takes jobs:** untick it to pause a printer, e.g. to change the ribbon.
 - A job that no printer can take waits, says why, and lets the jobs behind it pass. It prints as soon
   as a suitable printer is ready.

@@ -1,4 +1,6 @@
 """Several printers sharing the queue: who gets which job, and how printers are recognised."""
+import json
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -7,8 +9,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from pixcut_studio.config import ServerConfig
+from pixcut_studio.config import CutPreset, ServerConfig, SettingsStore
 from pixcut_studio.db import Database
+from pixcut_studio.jobs import with_pressure
 from pixcut_studio.printer import transport
 from pixcut_studio.printer.backend import SimulatedPrinter
 from pixcut_studio.printer.pool import FixedPrinters, Found, Printer, PrinterError, PrinterPool, choose
@@ -210,7 +213,122 @@ def test_database_from_before_is_upgraded(tmp_path):
         assert db.one("SELECT * FROM jobs")["printer_name"] == ""
         assert db.query("SELECT * FROM printers") == []
     with sqlite3.connect(tmp_path / "p.db") as c:
-        assert c.execute("SELECT value FROM meta WHERE key='schema'").fetchone() == ("3",)
+        assert c.execute("SELECT value FROM meta WHERE key='schema'").fetchone() == ("4",)
+
+
+# --- knife pressure ----------------------------------------------------------------------
+
+def presets(k):
+    return {p["name"]: p for p in k.http.get("/api/admin/presets").json()["presets"]}
+
+
+def pressures(sim):
+    return set(re.findall(r"KP(\d+)", sim.jobs[-1]["plt"]))
+
+
+def test_each_printer_cuts_with_the_pressure_of_its_preset(kiosk):
+    assert kiosk.http.post("/api/admin/presets", json={"name": "Foil", "kp": 28, "perf_kp": 50}).status_code == 200
+    kiosk.set(0, preset=presets(kiosk)["Foil"]["id"])
+    jobs = [kiosk.send(), kiosk.send()]
+    for j in jobs:
+        i = kiosk.printed_on(j)
+        assert pressures(kiosk.sims[i]) == [{"28"}, {"42"}][i]
+        seen = kiosk.job(j)
+        assert (seen["preset"], seen["cut"]["kp_values"]) == [("Foil", [28]), ("Sticker paper (standard)", [42])][i]
+    a, b = (s.jobs[-1]["plt"] for s in kiosk.sims)
+    assert a.replace("KP28", "KP42") == b  # nothing but the pressure differs
+
+
+def test_perforation_pressure(kiosk):
+    kiosk.http.put("/api/admin/settings", json={"perf_enabled": True})
+    kiosk.http.post("/api/admin/presets", json={"name": "Swapped", "kp": 53, "perf_kp": 42})
+    kiosk.http.post("/api/admin/presets", json={"name": "Same", "kp": 40, "perf_kp": 40})
+    kiosk.set(1, enabled=False)
+    plts = []
+    for name in ("Sticker paper (standard)", "Swapped", "Same"):
+        kiosk.set(0, preset=presets(kiosk)[name]["id"])
+        kiosk.wait(kiosk.send())
+        plts.append(kiosk.sims[0].jobs[-1]["plt"])
+    normal, swapped, same = plts
+    assert normal.split()[2] == "KP53" and swapped.split()[2] == "KP42"
+    assert normal.replace("KP53", "x").replace("KP42", "KP53").replace("x", "KP42") == swapped
+    assert set(re.findall(r"KP\d+", same)) == {"KP40"}
+
+
+def test_a_waiting_and_a_retried_job_use_the_current_preset(kiosk):
+    kiosk.set(1, enabled=False)
+    kiosk.set(0, enabled=False)
+    j = kiosk.send()
+    assert kiosk.job(j)["cut"]["kp_values"] == []
+    assert kiosk.http.put("/api/admin/presets/standard", json={"name": "ignored", "kp": 44, "perf_kp": 53}).status_code == 200
+    kiosk.sims[0].fail_next = True
+    kiosk.set(0, enabled=True)
+    kiosk.wait(j, "failed")
+    assert pressures(kiosk.sims[0]) == {"44"}
+    kiosk.set(0, preset="vinyl")
+    kiosk.http.post(f"/api/jobs/{j}/retry")
+    kiosk.wait(j)
+    assert pressures(kiosk.sims[0]) == {"35"}
+
+
+def test_presets_can_be_added_changed_reset_and_deleted(kiosk):
+    url = "/api/admin/presets"
+    std = presets(kiosk)["Sticker paper (standard)"]
+    assert (std["id"], std["kp"], std["perf_kp"], std["changed"]) == ("standard", 42, 53, False)
+    kiosk.http.put(f"{url}/standard", json={"name": "x", "kp": 45, "perf_kp": 53})
+    std = presets(kiosk)["Sticker paper (standard)"]
+    assert (std["kp"], std["changed"], std["default"]) == (45, True, {"kp": 42, "perf_kp": 53})
+    kiosk.http.delete(f"{url}/standard")
+    assert presets(kiosk)["Sticker paper (standard)"]["kp"] == 42
+
+    for bad in ({"name": "a", "kp": 0}, {"name": "a", "kp": 61}, {"name": " ", "kp": 40}, {"name": "thin VINYL", "kp": 40}):
+        assert kiosk.http.post(url, json=bad).status_code in (400, 422)
+    kiosk.http.post(url, json={"name": "Foil", "kp": 28})
+    foil = presets(kiosk)["Foil"]["id"]
+    kiosk.set(0, preset=foil)
+    r = kiosk.http.delete(f"{url}/{foil}")
+    assert r.status_code == 409 and "Printer" in r.json()["detail"]
+    kiosk.set(0, preset="standard")
+    assert kiosk.http.delete(f"{url}/{foil}").status_code == 200 and "Foil" not in presets(kiosk)
+    assert kiosk.http.delete(f"{url}/{foil}").status_code == 404
+    assert kiosk.http.patch(f"/api/printers/{kiosk.ids[0]}", json={"preset": foil}).status_code == 400
+    assert kiosk.remote.get(url).status_code in (401, 403)
+    assert kiosk.remote.post(url, json={"name": "b", "kp": 40}).status_code in (401, 403)
+
+
+def test_pressure_limit_applies_to_presets(kiosk):
+    put = lambda **s: kiosk.http.put("/api/admin/settings", json=s).status_code
+    assert put(kp_max=41) == 400  # the standard preset has 42
+    assert put(kp_max=50) == 200
+    assert put(perf_enabled=True) == 400  # perforation needs 53
+    assert put(presets={}) == 400
+    assert kiosk.http.post("/api/admin/presets", json={"name": "a", "kp": 51, "perf_kp": 50}).status_code == 400
+
+
+def test_a_pressure_above_the_limit_is_never_sent(kiosk):
+    kiosk.studio.settings._settings.kp_max = 40  # e.g. a settings file edited by hand
+    j = kiosk.wait(kiosk.send(), "failed")
+    assert "knife pressure KP42" in j["message"] and not any(s.jobs for s in kiosk.sims)
+
+
+def test_pressure_from_before_presets_is_kept(tmp_path):
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"kp": 39, "perf_kp": 51, "bleed_mm": 2}))
+    for _ in range(2):
+        s = SettingsStore(f)
+        std = s.get().all_presets()["standard"]
+        assert (std.name, std.kp, std.perf_kp, s.get().bleed_mm) == ("Sticker paper (standard)", 39, 51, 2)
+        s.update(kiosk_title="x")  # writes the new form
+    assert "kp" not in json.loads(f.read_text())
+    f.write_text(json.dumps({"kp": 42, "perf_kp": 53}))
+    assert SettingsStore(f).get().presets == {}
+
+
+def test_jobs_from_before_presets_get_the_printers_pressure():
+    new = CutPreset(name="n", kp=30, perf_kp=50)
+    assert with_pressure("IN KP39 U1,1 KP51 D2,2", {"kp": 39, "perf": {"kp": 51}}, new) == "IN KP30 U1,1 KP50 D2,2"
+    assert with_pressure("IN KP39 U1,1", {"kp": 39, "perf": None}, new) == "IN KP30 U1,1"
+    assert with_pressure("IN KP45 U1,1", {"kp": 45, "perf": {"kp": 45}}, new) == "IN KP45 U1,1"
 
 
 # --- recognising printers ------------------------------------------------------------

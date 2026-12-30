@@ -229,6 +229,18 @@ export const de = {
   "Detected: {paper}": "Erkannt: {paper}",
   "This printer does not say which paper is loaded, so it gets every job. Choose the paper here, and change it when you load another one.":
     "Dieser Drucker meldet nicht, welches Papier eingelegt ist, und bekommt deshalb jeden Auftrag. Wähle das Papier hier aus und ändere es, wenn du anderes einlegst.",
+  "Knife pressure preset": "Messerdruck-Vorlage",
+  "Knife pressure presets": "Messerdruck-Vorlagen",
+  "One preset per material. A change applies to every printer that uses the preset, from its next job on. Test a new pressure on a spare sheet: too much cuts through the backing and wears the cutting strip.":
+    "Eine Vorlage pro Material. Eine Änderung gilt für jeden Drucker mit dieser Vorlage, ab seinem nächsten Auftrag. Teste einen neuen Druck auf einem Probebogen: Zu viel schneidet durch das Trägerpapier und nutzt die Schneidleiste ab.",
+  "Kiss cut": "Kiss-Cut",
+  Perforation: "Perforation",
+  "Delete the preset “{name}”?": "Die Vorlage „{name}“ löschen?",
+  "Reset to {kp} / {perf}": "Zurücksetzen auf {kp} / {perf}",
+  "New preset, e.g. the material": "Neue Vorlage, z. B. das Material",
+  Add: "Hinzufügen",
+  "The perforation pressure is only used while perforation is switched on in the settings.":
+    "Der Druck für die Perforation gilt nur, solange die Perforation in den Einstellungen eingeschaltet ist.",
   "Priority (higher prints first)": "Priorität (höhere druckt zuerst)",
   "Takes jobs from the queue": "Nimmt Aufträge aus der Warteschlange an",
   "Remove printer": "Drucker entfernen",
@@ -377,8 +389,11 @@ export const de = {
   "Print preview with cut paths": "Druckvorschau mit Schnittpfaden",
   "Cut file check: passed": "Prüfung der Schnittdatei: bestanden",
   "Cut file check: FAILED": "Prüfung der Schnittdatei: NICHT BESTANDEN",
-  "{n} cut path · {length} m total · knife pressure {kp}": "{n} Schnittpfad · insgesamt {length} m · Messerdruck {kp}",
-  "{n} cut paths · {length} m total · knife pressure {kp}": "{n} Schnittpfade · insgesamt {length} m · Messerdruck {kp}",
+  "{n} cut path · {length} m total": "{n} Schnittpfad · insgesamt {length} m",
+  "{n} cut paths · {length} m total": "{n} Schnittpfade · insgesamt {length} m",
+  "knife pressure {kp}": "Messerdruck {kp}",
+  "The knife pressure is added from the preset of the printer that takes the job.":
+    "Der Messerdruck kommt aus der Vorlage des Druckers, der den Auftrag übernimmt.",
   "Print only (no cutting)": "Nur drucken (kein Schnitt)",
   "Print file {kb} KB": "Druckdatei {kb} KB",
   "The red lines in the preview are drawn from the actual cut file that will be sent to the printer.":
@@ -393,14 +408,13 @@ export const de = {
   "Delete this job?": "Diesen Auftrag löschen?",
   "No jobs.": "Keine Aufträge.",
   Cutting: "Schneiden",
-  "Knife pressure (kiss cut)": "Messerdruck (Kiss-Cut)",
+  "The knife pressure itself is set per printer, under Printers.": "Der Messerdruck selbst wird pro Drucker eingestellt, unter „Drucker“.",
   "Highest knife pressure allowed in any cut file": "Höchster erlaubter Messerdruck in einer Schnittdatei",
   "Keep cutlines this far from the sheet edge": "Mindestabstand der Schnittlinien zum Bogenrand",
   "Print artwork beyond its cutline (bleed)": "Motiv über die Schnittlinie hinaus drucken (Beschnittzugabe)",
   "Max. total cut length per sheet": "Maximale Schnittlänge pro Bogen",
   "Perforation (pop-out) cut": "Perforation (zum Herausdrücken)",
   "Perforate the backing along every cutline": "Trägerpapier entlang jeder Schnittlinie perforieren",
-  "Perforation knife pressure": "Messerdruck für die Perforation",
   "Dash length": "Schnittlänge",
   "Bridge length": "Steglänge",
   "Perforation cuts through the backing paper and wears the cutting strip faster.":

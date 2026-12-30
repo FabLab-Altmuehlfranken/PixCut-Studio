@@ -172,7 +172,8 @@ export interface Job {
   media: string;
   count: number;
   issues: Issue[];
-  cut: CutReport | null;
+  cut: CutReport | null; // kp_values is empty until a printer has the job
+  preset: string; // knife pressure preset it was cut with
   jpeg_bytes: number;
   created_at: number;
   approved_at: number | null;
@@ -202,6 +203,7 @@ export interface Printer {
   // staff only
   material?: string; // "auto", "any" or a media key
   priority?: number;
+  preset?: string; // knife pressure preset id
   detected?: string | null;
   serial?: string;
   port?: string;
@@ -211,14 +213,27 @@ export interface PrinterPatch {
   name?: string;
   material?: string;
   priority?: number;
+  preset?: string;
   enabled?: boolean;
 }
 
-export interface StudioSettings {
+export interface CutPreset {
+  id: string;
+  name: string;
   kp: number;
+  perf_kp: number;
+  changed: boolean; // a built-in one with other pressures than its defaults
+  default: { kp: number; perf_kp: number } | null; // null: made by staff
+}
+
+export interface CutPresets {
+  presets: CutPreset[];
+  kp_max: number;
+}
+
+export interface StudioSettings {
   kp_max: number;
   perf_enabled: boolean;
-  perf_kp: number;
   perf_dash_mm: number;
   perf_gap_mm: number;
   edge_margin_mm: number;

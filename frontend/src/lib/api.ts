@@ -8,6 +8,7 @@ import type {
   Info,
   Issue,
   Job,
+  CutPresets,
   Printer,
   PrinterPatch,
   Sheet,
@@ -136,6 +137,10 @@ export const api = {
   deleteJob: (id: string) => req("DELETE", `/api/jobs/${id}`),
   printers: () => req<{ printers: Printer[]; error: string }>("GET", "/api/printers"),
   updatePrinter: (id: string, patch: PrinterPatch) => req("PATCH", `/api/printers/${id}`, patch),
+  presets: () => req<CutPresets>("GET", "/api/admin/presets"),
+  addPreset: (p: { name: string; kp: number; perf_kp: number }) => req<CutPresets>("POST", "/api/admin/presets", p),
+  changePreset: (id: string, p: { name: string; kp: number; perf_kp: number }) => req<CutPresets>("PUT", `/api/admin/presets/${id}`, p),
+  removePreset: (id: string) => req<CutPresets>("DELETE", `/api/admin/presets/${id}`),
   forgetPrinter: (id: string) => req("DELETE", `/api/printers/${id}`),
 
   setupPin: (pin: string) => req("POST", "/api/admin/setup", { pin }),

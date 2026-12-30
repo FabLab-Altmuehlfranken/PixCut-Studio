@@ -109,7 +109,10 @@ class Database:
             # Several printers: which one printed a job. The name is kept with
             # the job, so it still shows after the printer is gone.
             self._add_columns([("jobs", "printer_id", "TEXT"), ("jobs", "printer_name", "TEXT NOT NULL DEFAULT ''")])
-            self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '3')")
+        if version < 4:
+            # Knife pressure: which preset (config.CutPreset) a printer uses
+            self._add_columns([("printers", "preset", "TEXT NOT NULL DEFAULT 'standard'")])
+            self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema', '4')")
 
     def _add_columns(self, columns: List[Tuple[str, str, str]]) -> None:
         for table, col, decl in columns:
