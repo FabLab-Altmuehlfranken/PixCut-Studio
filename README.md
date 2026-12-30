@@ -179,14 +179,20 @@ Only a `vX.Y.Z` tag publishes. Pushes to `main` and pull requests build the pack
 them as a workflow artifact. Before a release, set the version in `pyproject.toml`,
 `src/pixcut_studio/__init__.py` and `frontend/package.json`.
 
-The release job signs the apt repository with a key from the repository secret `APT_SIGNING_KEY`,
-and fails without it. To create it once (keep a backup: kiosks only trust this key):
+The release job signs the apt repository with the secret `APT_SIGNING_KEY` of the GitHub environment
+`release`, and fails without it. To create the key once (keep a backup: kiosks only trust this key):
 
 ```sh
 export GNUPGHOME=$(mktemp -d)
 gpg --batch --passphrase '' --quick-gen-key 'PixCut Studio packages' ed25519 sign never
-gpg --armor --export-secret-keys      # paste into Settings → Secrets and variables → Actions
+gpg --armor --export-secret-keys      # paste into Settings → Environments → release → Environment secrets
 ```
+
+To keep the key away from branches and pull requests:
+
+- Store it only as a *secret* of the environment, not as a variable or a repository secret.
+- In the environment, allow only tags matching `v*` to deploy, and require a reviewer.
+- Add a tag ruleset for `v*` that lets only repository admins create, update or delete those tags.
 
 **Building the packages by hand** (as CI does; needs Node.js and podman or docker):
 

@@ -2,7 +2,9 @@
 # Debian 13 / amd64. Pushes and pull requests build the packages as
 # <version>~dev<run> and keep them as a workflow artifact. A vX.Y.Z tag
 # publishes X.Y.Z as a GitHub release whose files are also a signed apt
-# repository; that needs the APT_SIGNING_KEY secret (README.md, "Releases").
+# repository; that needs the APT_SIGNING_KEY secret of the "release"
+# environment (README.md, "Releases"). Never use pull_request_target here: it
+# would run with the repository's secrets for pull requests from forks.
 name: CI
 
 on:
@@ -66,6 +68,8 @@ jobs:
     if: github.ref_type == 'tag'
     needs: package
     runs-on: ubuntu-latest
+    # holds APT_SIGNING_KEY; only v* tags may use it (README.md, "Releases")
+    environment: release
     permissions:
       contents: write
     steps:
