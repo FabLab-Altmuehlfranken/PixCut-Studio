@@ -10,12 +10,11 @@ Lifecycle::
 The print and cut files are generated once, at submission, from the sheet
 snapshot, and stored with the job. Staff approve exactly those cut paths (preview
 drawn from the parsed cut file). Only the knife pressure is still open: it
-depends on the material in the printer that takes the job, so it is filled in
-from that printer's preset when the print starts. The resulting file is
-validated with the current safety limits right before it is sent.
+is set per material, so it is filled in when the print starts. The resulting
+file is validated with the current safety limits right before it is sent.
 
 Several printers share the queue. Jobs are handed out oldest first, each to the
-printer that is ready, has the right paper and has the highest priority; equal
+printer that is ready, has the right size and material loaded and has the highest priority; equal
 priorities take turns (see pool.choose). A job no printer can take right now
 waits and lets the jobs behind it pass.
 """
@@ -64,6 +63,10 @@ def with_pressure(plt: str, report: Dict[str, Any], preset: CutPreset) -> str:
         return plt
     new = {kiss: preset.kp, perf: preset.perf_kp}
     return re.sub(r"\bKP(\d+)\b", lambda m: f"KP{new[int(m[1])]}", plt)
+
+
+def material_of(job: Dict[str, Any]) -> str:
+    return job["sheet"].get("material", DEFAULT_PRESET)  # older jobs have none
 
 
 class JobQueue:
@@ -116,6 +119,10 @@ class JobQueue:
         cut = report.get("plt")
         if cut and j["status"] in ("pending", "queued"):
             cut = {**cut, "kp_values": []}  # not known before a printer has the job
+        material = ""
+        if j["sheet"] and get_media(j["sheet"]["media"]).can_cut:
+            preset = self.settings.get().all_presets().get(material_of(j))
+            material = report.get("preset") or (preset.name if preset else "")
         position = None
         if j["status"] == "queued":
             ahead = self.db.one("SELECT COUNT(*) AS n FROM jobs WHERE status='queued' AND approved_at < ?",
@@ -135,10 +142,10 @@ class JobQueue:
             "position": position,
             "printer": j["printer_name"],
             "media": (j["sheet"] or {}).get("media"),
+            "material": material,
             "count": len((j["sheet"] or {}).get("placements", [])),
             "issues": report.get("issues", []) if full else [],
             "cut": cut if full else None,
-            "preset": report.get("preset", "") if full else "",
             "jpeg_bytes": report.get("jpeg_bytes"),
             "created_at": j["created_at"],
             "approved_at": j["approved_at"],
@@ -160,6 +167,9 @@ class JobQueue:
         self.db.update("jobs", job_id, values)
         self.on_change()
 
+    def waiting_for_preset(self, preset_id: str) -> bool:
+        return any(material_of(j) == preset_id for j in self.list(include_final=False))
+
     def submit(self, sheet: Sheet, *, name: str, owner: str, note: str = "", draft_id: Optional[str] = None,
                client: str = "", auto_approve: bool = False, owner_key: str = "") -> Dict[str, Any]:
         """Render and validate the sheet, then store a pending job.
@@ -171,7 +181,7 @@ class JobQueue:
         std = BUILTIN_PRESETS[DEFAULT_PRESET]
         perf = PerfSettings(s.perf_enabled, std.perf_kp, s.perf_dash_mm, s.perf_gap_mm)
         art = build_artifacts(sheet, self.library, kp=std.kp, perf=perf, limits=limits_from(s, pressure=False),
-                              edge_margin_mm=s.edge_margin_mm, bleed_mm=s.bleed_mm)
+                              edge_margin_mm=s.edge_margin_mm, bleed_mm=s.bleed_mm, materials=s.all_presets())
         errors = [i.message for i in art.issues if i.level == "error"]
         if art.plt_report and not art.plt_report.ok:
             errors += art.plt_report.errors
@@ -316,10 +326,11 @@ class JobQueue:
         waiting = False
         for job in jobs:
             media = job["sheet"]["media"]
-            printer = choose(free, media)
+            material = material_of(job)
+            printer = choose(free, media, material)
             if printer is None:
                 waiting = True
-                message = self._why_waiting(printers, media)
+                message = self._why_waiting(printers, media, material)
                 if job["message"] != message:
                     # only if still queued: it may have been cancelled meanwhile
                     if self.db.update("jobs", job["id"], {"message": message}, "AND status='queued'"):
@@ -328,15 +339,19 @@ class JobQueue:
                 free.remove(printer)
         return waiting
 
-    def _why_waiting(self, printers: List[Printer], media_key: str) -> str:
+    def _why_waiting(self, printers: List[Printer], media_key: str, material: str) -> str:
         connected = [p for p in printers if p.connected]
-        fitting = [p for p in connected if p.accepts(media_key)]
+        right_size = [p for p in connected if p.paper in (None, media_key)]
+        fitting = [p for p in connected if p.accepts(media_key, material)]
         with self._cv:
             busy = any(p.id in self._running or p.status.get("state") == "busy" for p in fitting)
         if not connected:
             return "Waiting: no printer is connected"
-        if not fitting:
+        if not right_size:
             return f"Waiting for a printer with this paper: {get_media(media_key).label}"
+        if not fitting:
+            preset = self.settings.get().all_presets().get(material)
+            return f"Waiting for a printer with this material: {preset.name if preset else '?'}"
         if not busy and not any(p.ready for p in fitting):
             return "Waiting: the printer is not ready"
         return "Waiting for the printer"
@@ -378,9 +393,9 @@ class JobQueue:
             printer = self.printers.backend(printer_id)
             if media.can_cut:
                 s = self.settings.get()
-                preset = s.all_presets().get(self.printers.preset_of(printer_id))
+                preset = s.all_presets().get(material_of(job))
                 if preset is None:
-                    raise JobError("The printer's knife pressure preset no longer exists. Choose another one.")
+                    raise JobError("The material of this sheet no longer exists.")
                 text = with_pressure((d / "cut.plt").read_text(encoding="ascii"), job["report"], preset)
                 rep = validate_plt(text, media, limits_from(s))
                 if not rep.ok:

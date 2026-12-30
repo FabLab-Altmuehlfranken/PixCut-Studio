@@ -177,6 +177,7 @@
           <div class="details">
             <h3>{j.name}</h3>
             <div>{t("By")} <strong>{j.owner || t("anonymous")}</strong> · {time(j.created_at)} · {tn(j.count, "{n} sticker", "{n} stickers")} · {mediaLabel(studio.info?.media, j.media)}</div>
+            {#if j.material}<div>{t("Material")}: <strong>{serverText(j.material)}</strong></div>{/if}
             {#if j.note}<div class="note">“{j.note}”</div>{/if}
             <ul class="facts">
               {#if j.cut}
@@ -197,7 +198,7 @@
               {#each errs as i}<li class="bad">⛔ {serverText(i.message)}</li>{/each}
               {#each warns as i}<li class="warn">⚠ {serverText(i.message)}</li>{/each}
             </ul>
-            <p class="muted small">{t("The red lines in the preview are drawn from the actual cut file that will be sent to the printer.")}{#if j.cut} {t("The knife pressure is added from the preset of the printer that takes the job.")}{/if}</p>
+            <p class="muted small">{t("The red lines in the preview are drawn from the actual cut file that will be sent to the printer.")}{j.cut ? ` ${t("The knife pressure set for the material is added when printing starts.")}` : ""}</p>
             <div class="row">
               <button class="primary" disabled={!!j.cut && !j.cut.ok} onclick={() => act(() => api.approveJob(j.id), t("Approved, it will print next."))}>✓ {t("Approve & print")}</button>
               <button class="danger" onclick={() => reject(j)}>{t("Reject…")}</button>
@@ -218,7 +219,7 @@
                 {#if j.note}<div class="note small">“{j.note}”</div>{/if}
               </td>
               <td>{j.owner || "—"}</td>
-              <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span>{#if printers.list.length > 1 && j.printer}<div class="muted small">{j.printer}</div>{/if}{#if j.cut?.kp_values.length}<div class="muted small">{j.preset ? `${serverText(j.preset)} · ` : ""}{t("knife pressure {kp}", { kp: j.cut.kp_values.join(", ") })}</div>{/if}</td>
+              <td><span class="badge {j.status}">{t(STATUS_LABEL[j.status])}</span>{#if printers.list.length > 1 && j.printer}<div class="muted small">{j.printer}</div>{/if}{#if j.material}<div class="muted small">{serverText(j.material)}{j.cut?.kp_values.length ? ` · ${t("knife pressure {kp}", { kp: j.cut.kp_values.join(", ") })}` : ""}</div>{/if}</td>
               <td class="small">{jobMessage(j)}</td>
               <td class="small">{time(j.created_at)}</td>
               <td class="row end">
@@ -245,7 +246,7 @@
         <fieldset>
           <legend>{t("Cutting")}</legend>
           <label>{t("Highest knife pressure allowed in any cut file")} <input type="number" min="1" max="100" bind:value={settings.kp_max} /></label>
-          <p class="muted small">{t("The knife pressure itself is set per printer, under Printers.")}</p>
+          <p class="muted small">{t("The knife pressure itself is set per material, under Printers.")}</p>
           <label>{t("Keep cutlines this far from the sheet edge")} <span><input type="number" min="1" max="20" step="0.5" bind:value={settings.edge_margin_mm} /> mm</span></label>
           <label>{t("Print artwork beyond its cutline (bleed)")} <span><input type="number" min="0" max="5" step="0.25" bind:value={settings.bleed_mm} /> mm</span></label>
           <label>{t("Max. total cut length per sheet")} <span><input type="number" min="1000" step="1000" bind:value={settings.max_cut_length_mm} /> mm</span></label>

@@ -213,7 +213,7 @@ class PrinterPatch(BaseModel):
     name: Optional[str] = Field(default=None, max_length=40)
     material: Optional[str] = None  # "auto", "any" or a media key
     priority: Optional[int] = Field(default=None, ge=0, le=MAX_PRIORITY)
-    preset: Optional[str] = None  # knife pressure preset id
+    preset: Optional[str] = None  # id of the loaded material
     enabled: Optional[bool] = None
 
 
@@ -320,6 +320,12 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         return result
 
     # ------------------------------------------------------------------ info
+    def materials_out(s: StudioSettings) -> List[Dict[str, Any]]:
+        """The materials to choose from for a sheet."""
+        loaded = studio.printers.loaded_presets()
+        return [{"id": id, "name": p.name, "loaded": id in loaded}
+                for id, p in s.all_presets().items() if p.offered or id in loaded]
+
     @app.get("/api/info")
     def info(request: Request) -> Dict[str, Any]:
         v = viewer(request)
@@ -330,6 +336,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
             "source_url": cfg.source_url,
             "title": s.kiosk_title,
             "media": [m.to_dict() for m in MEDIA.values()],
+            "materials": materials_out(s),
             "edge_margin_mm": s.edge_margin_mm,
             "default_spacing_mm": s.default_spacing_mm,
             "default_sticker_width_mm": s.default_sticker_width_mm,
@@ -680,7 +687,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
     def sheet_check(request: Request, body: SheetBody) -> Dict[str, Any]:
         s = studio.settings.get()
         prov = visible_sheet(body.sheet, viewer(request))
-        issues = check_sheet(body.sheet, prov, s.edge_margin_mm)  # cutlines come from the cache
+        issues = check_sheet(body.sheet, prov, s.edge_margin_mm, materials=s.all_presets())  # cutlines come from the cache
         return {"issues": [i.model_dump() for i in issues]}
 
     @app.post("/api/sheet/arrange")
@@ -816,7 +823,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
     @app.patch("/api/printers/{printer_id}", dependencies=[Depends(staff)])
     def printer_update(printer_id: str, body: PrinterPatch) -> Dict[str, str]:
         if body.preset is not None and body.preset not in studio.settings.get().all_presets():
-            raise HTTPException(400, "preset not found")
+            raise HTTPException(400, "material not found")
         try:
             studio.printers.update(printer_id, **body.model_dump(exclude_none=True))
         except KeyError:
@@ -836,7 +843,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
             raise HTTPException(409, str(exc)) from None
         return {"status": "deleted"}
 
-    # ------------------------------------------------------------------ knife pressure presets
+    # ------------------------------------------------------------------ materials (knife pressure presets)
     def _presets_out() -> Dict[str, Any]:
         s = studio.settings.get()
         return {"presets": s.presets_out(), "kp_max": s.kp_max}
@@ -845,7 +852,7 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         try:
             change()
         except KeyError:
-            raise HTTPException(404, "preset not found") from None
+            raise HTTPException(404, "material not found") from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return bumped(_presets_out())
@@ -867,7 +874,9 @@ def create_app(cfg: ServerConfig, printer: Optional[PrinterBackend] = None, star
         """Delete a preset, or reset a built-in one."""
         users = [] if preset_id in BUILTIN_PRESETS else studio.printers.using_preset(preset_id)
         if users:
-            raise HTTPException(409, f"This preset is still used by: {', '.join(users)}")
+            raise HTTPException(409, f"This material is still loaded in: {', '.join(users)}")
+        if preset_id not in BUILTIN_PRESETS and studio.jobs.waiting_for_preset(preset_id):
+            raise HTTPException(409, "Jobs in the queue still need this material.")
         return _change_preset(lambda: studio.settings.remove_preset(preset_id))
 
     # ------------------------------------------------------------------ staff

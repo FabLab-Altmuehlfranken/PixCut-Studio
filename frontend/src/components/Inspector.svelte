@@ -114,6 +114,26 @@
   <section>
     <h3>{t("Sheet")}</h3>
     <div class="fields">
+      {#if studio.media?.can_cut}
+        <label
+          >{t("Material")}
+          <select
+            value={studio.sheet.material}
+            onchange={(e) => {
+              const v = e.currentTarget.value;
+              studio.mutate((s) => (s.material = v));
+            }}
+          >
+            {#if !studio.material}<option value={studio.sheet.material}>{t("not available")}</option>{/if}
+            {#each studio.info?.materials ?? [] as m (m.id)}
+              <option value={m.id}>{serverText(m.name)}{m.loaded ? "" : ` (${t("not loaded")})`}</option>
+            {/each}
+          </select>
+        </label>
+        {#if studio.material && !studio.material.loaded}
+          <p class="muted" style="margin: 0; font-size: 12.5px">{t("No printer has this material loaded right now. The job waits until the staff load it.")}</p>
+        {/if}
+      {/if}
       <label
         >{t("Paper")}
         <select

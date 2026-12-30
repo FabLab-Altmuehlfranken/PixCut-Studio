@@ -48,7 +48,7 @@
 
 <div class="settings">
   <p class="muted small">
-    {t("Printers share the queue. A job goes to the ready printer with the right paper and the highest priority. If that one is busy, the next one takes it; printers with the same priority take turns.")}
+    {t("Printers share the queue. A job goes to the ready printer with the right paper and material and the highest priority. If that one is busy, the next one takes it; printers with the same priority take turns.")}
   </p>
   {#each printers.list as p (p.id)}
     <fieldset>
@@ -69,11 +69,11 @@
         {#if p.detected}
           <p class="muted small">{t("Detected: {paper}", { paper: mediaLabel(media, p.detected) })}</p>
         {:else if p.state !== "busy"}
-          <p class="small {printers.list.length > 1 ? 'warn' : 'muted'}">{t("This printer does not say which paper is loaded, so it gets every job. Choose the paper here, and change it when you load another one.")}</p>
+          <p class="small {printers.list.length > 1 ? 'warn' : 'muted'}">{t("This printer does not say which paper is loaded, so it gets jobs for every paper size. Choose the paper here, and change it when you load another one.")}</p>
         {/if}
       {/if}
       {#if cut && cuts(p)}
-        <label>{t("Knife pressure preset")}
+        <label>{t("Loaded material")}
           <select value={p.preset} onchange={(e) => save(p, { preset: e.currentTarget.value }, e.currentTarget)}>
             {#each cut.presets as c (c.id)}<option value={c.id}>{serverText(c.name)} ({c.kp})</option>{/each}
           </select>

@@ -102,7 +102,7 @@ export const de = {
   "{n} stickers on {media}": "{n} Sticker auf {media}",
   "Shown to staff only": "Nur für das Team sichtbar",
   "Note for the staff (optional)": "Hinweis für das Team (optional)",
-  "e.g. glossy sticker paper please": "z. B. bitte glänzendes Stickerpapier",
+  "e.g. I'll pick it up on Friday": "z. B. Ich hole es am Freitag ab",
   "Prints are checked and approved by FabLab staff before they run.":
     "Das FabLab-Team prüft jeden Druck und gibt ihn frei, bevor er startet.",
   "Open print queue": "Druckwarteschlange öffnen",
@@ -219,28 +219,34 @@ export const de = {
   "No printer connected": "Kein Drucker angeschlossen",
   "“{name}” has been printed. Pick it up at “{printer}”!": "„{name}“ ist gedruckt. Hol es dir bei „{printer}“ ab!",
   "Printers": "Drucker",
-  "Printers share the queue. A job goes to the ready printer with the right paper and the highest priority. If that one is busy, the next one takes it; printers with the same priority take turns.":
-    "Die Drucker teilen sich die Warteschlange. Ein Auftrag geht an den bereiten Drucker mit dem passenden Papier und der höchsten Priorität. Ist der beschäftigt, übernimmt der nächste; Drucker mit gleicher Priorität wechseln sich ab.",
+  "Printers share the queue. A job goes to the ready printer with the right paper and material and the highest priority. If that one is busy, the next one takes it; printers with the same priority take turns.":
+    "Die Drucker teilen sich die Warteschlange. Ein Auftrag geht an den bereiten Drucker mit dem passenden Papier und Material und der höchsten Priorität. Ist der beschäftigt, übernimmt der nächste; Drucker mit gleicher Priorität wechseln sich ab.",
   "Serial number {serial}": "Seriennummer {serial}",
   "USB port {port}": "USB-Anschluss {port}",
   "Loaded paper": "Eingelegtes Papier",
   "detect automatically": "automatisch erkennen",
   "any: send every job here": "beliebig: jeden Auftrag hierher schicken",
   "Detected: {paper}": "Erkannt: {paper}",
-  "This printer does not say which paper is loaded, so it gets every job. Choose the paper here, and change it when you load another one.":
-    "Dieser Drucker meldet nicht, welches Papier eingelegt ist, und bekommt deshalb jeden Auftrag. Wähle das Papier hier aus und ändere es, wenn du anderes einlegst.",
-  "Knife pressure preset": "Messerdruck-Vorlage",
-  "Knife pressure presets": "Messerdruck-Vorlagen",
-  "One preset per material. A change applies to every printer that uses the preset, from its next job on. Test a new pressure on a spare sheet: too much cuts through the backing and wears the cutting strip.":
-    "Eine Vorlage pro Material. Eine Änderung gilt für jeden Drucker mit dieser Vorlage, ab seinem nächsten Auftrag. Teste einen neuen Druck auf einem Probebogen: Zu viel schneidet durch das Trägerpapier und nutzt die Schneidleiste ab.",
+  "This printer does not say which paper is loaded, so it gets jobs for every paper size. Choose the paper here, and change it when you load another one.":
+    "Dieser Drucker meldet nicht, welches Papier eingelegt ist, und bekommt deshalb Aufträge für jedes Papierformat. Wähle das Papier hier aus und ändere es, wenn du anderes einlegst.",
+  "Loaded material": "Eingelegtes Material",
+  Material: "Material",
+  "not available": "nicht verfügbar",
+  "not loaded": "nicht eingelegt",
+  "No printer has this material loaded right now. The job waits until the staff load it.":
+    "Dieses Material ist gerade in keinem Drucker eingelegt. Der Auftrag wartet, bis das Team es einlegt.",
+  "Always offer": "Immer anbieten",
+  "Materials and knife pressure": "Materialien und Messerdruck",
+  "People choose the material in the sheet settings, and the job goes to a printer that has it loaded. A new pressure applies from the next job on, also to jobs that are already waiting. Test it on a spare sheet: too much cuts through the backing and wears the cutting strip.":
+    "Das Material wird in den Bogeneinstellungen gewählt, und der Auftrag geht an einen Drucker, in dem es eingelegt ist. Ein neuer Druck gilt ab dem nächsten Auftrag, auch für schon wartende. Teste ihn auf einem Probebogen: Zu viel schneidet durch das Trägerpapier und nutzt die Schneidleiste ab.",
   "Kiss cut": "Kiss-Cut",
   Perforation: "Perforation",
-  "Delete the preset “{name}”?": "Die Vorlage „{name}“ löschen?",
+  "Delete the material “{name}”?": "Das Material „{name}“ löschen?",
   "Reset to {kp} / {perf}": "Zurücksetzen auf {kp} / {perf}",
-  "New preset, e.g. the material": "Neue Vorlage, z. B. das Material",
+  "New material": "Neues Material",
   Add: "Hinzufügen",
-  "The perforation pressure is only used while perforation is switched on in the settings.":
-    "Der Druck für die Perforation gilt nur, solange die Perforation in den Einstellungen eingeschaltet ist.",
+  "The perforation pressure is only used while perforation is switched on in the settings. Materials that are not always offered can only be chosen while a printer has them loaded.":
+    "Der Druck für die Perforation gilt nur, solange die Perforation in den Einstellungen eingeschaltet ist. Materialien, die nicht immer angeboten werden, sind nur wählbar, solange sie in einem Drucker eingelegt sind.",
   "Priority (higher prints first)": "Priorität (höhere druckt zuerst)",
   "Takes jobs from the queue": "Nimmt Aufträge aus der Warteschlange an",
   "Remove printer": "Drucker entfernen",
@@ -392,8 +398,8 @@ export const de = {
   "{n} cut path · {length} m total": "{n} Schnittpfad · insgesamt {length} m",
   "{n} cut paths · {length} m total": "{n} Schnittpfade · insgesamt {length} m",
   "knife pressure {kp}": "Messerdruck {kp}",
-  "The knife pressure is added from the preset of the printer that takes the job.":
-    "Der Messerdruck kommt aus der Vorlage des Druckers, der den Auftrag übernimmt.",
+  "The knife pressure set for the material is added when printing starts.":
+    "Der für das Material eingestellte Messerdruck wird beim Druckstart eingesetzt.",
   "Print only (no cutting)": "Nur drucken (kein Schnitt)",
   "Print file {kb} KB": "Druckdatei {kb} KB",
   "The red lines in the preview are drawn from the actual cut file that will be sent to the printer.":
@@ -408,7 +414,7 @@ export const de = {
   "Delete this job?": "Diesen Auftrag löschen?",
   "No jobs.": "Keine Aufträge.",
   Cutting: "Schneiden",
-  "The knife pressure itself is set per printer, under Printers.": "Der Messerdruck selbst wird pro Drucker eingestellt, unter „Drucker“.",
+  "The knife pressure itself is set per material, under Printers.": "Der Messerdruck selbst wird pro Material eingestellt, unter „Drucker“.",
   "Highest knife pressure allowed in any cut file": "Höchster erlaubter Messerdruck in einer Schnittdatei",
   "Keep cutlines this far from the sheet edge": "Mindestabstand der Schnittlinien zum Bogenrand",
   "Print artwork beyond its cutline (bleed)": "Motiv über die Schnittlinie hinaus drucken (Beschnittzugabe)",

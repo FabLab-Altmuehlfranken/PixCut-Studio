@@ -5,6 +5,8 @@
 
   $effect(() => printers.poll());
 
+  const canCut = (paper: string | null) => studio.info?.media.find((m) => m.key === paper)?.can_cut ?? true;
+  const material = (id: string) => studio.info?.materials.find((m) => m.id === id)?.name;
   const several = $derived(printers.list.length > 1);
 </script>
 
@@ -19,6 +21,7 @@
           <div class="pname">{several ? p.name : t("Printer")}: {serverText(p.label)}</div>
           <div class="muted small">{serverText(p.detail || p.alerts || p.sub_state)}</div>
           {#if !p.enabled}<div class="small off">{t("Paused by staff")}</div>{/if}
+          {#if canCut(p.paper) && material(p.preset)}<div class="muted small">{serverText(material(p.preset))}</div>{/if}
           {#if p.paper}<div class="muted small">{mediaLabel(studio.info?.media, p.paper)}</div>{/if}
         </div>
       </div>

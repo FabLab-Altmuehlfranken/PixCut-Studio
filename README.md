@@ -10,7 +10,7 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
 `docs/pixcut-usb-protocol.md`. Everything else is new.
 
 > **Status:** printing and cutting are validated on real printers; automated tests run against a
-> simulated one. With a new kind of sticker paper, set the knife pressure in *Staff → Printers* and
+> simulated one. With a new kind of sticker material, set its knife pressure in *Staff → Printers* and
 > try it on a test sheet first.
 
 ## Features
@@ -78,16 +78,23 @@ reference implementation (`src/pixcut_studio/printer/LICENSE.reference`) by Dan 
   - **Loaded paper:** a printer only gets jobs for its paper. The PixCut S1 does not reliably report
     what is loaded, so choose it here and change it when you load another paper. *Detect
     automatically* uses what the printer reports, and sends every job if it reports nothing usable.
-  - **Knife pressure preset:** one preset per material, each with a pressure for the kiss cut and
-    one for the perforation. *Sticker paper* (42) and *Thin vinyl* (35, a starting point to test) are
-    built in; staff can change their pressures, reset them, and add their own presets. The pressure
-    of the printer that takes the job is filled in when the print starts, so a changed preset also
-    applies to jobs that were already waiting.
+  - **Loaded material:** a printer only gets sheets made for this material.
   - **Takes jobs:** untick it to pause a printer, e.g. to change the ribbon.
 - A job that no printer can take waits, says why, and lets the jobs behind it pass. It prints as soon
   as a suitable printer is ready.
 - Printers are recognised by their USB serial number. One without a serial number is recognised by
   the USB port, so keep it on the same port, or it counts as a new printer.
+
+**Materials**
+- People choose the material first in the sheet settings. The job goes to a printer that has it loaded,
+  or waits until staff load it.
+- Each material has a knife pressure for the kiss cut and one for the perforation, set in *Staff →
+  Printers*. Built in are *Vinyl (standard)* (42, the official app's value for the regular sheets) and
+  *Thin vinyl (Oracal 651)* (35, a starting point to test). Staff can change and reset these, and add
+  their own.
+- *Always offer* lets people choose a material that is not loaded; otherwise it only shows up while a
+  printer has it.
+- The pressure is filled in when the print starts, so a change also applies to jobs already waiting.
 
 ## Access and visibility settings
 

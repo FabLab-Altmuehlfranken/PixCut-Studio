@@ -59,6 +59,7 @@ export function uid(): string {
 export function emptySheet(info: Info | null): Sheet {
   return {
     media: info?.media[0]?.key ?? "sticker_4x7",
+    material: info?.materials.find((m) => m.loaded)?.id ?? "standard",
     placements: [],
     spacing_mm: info?.default_spacing_mm ?? 2,
     background: null,
@@ -114,6 +115,8 @@ class Studio {
   private toastId = 0;
 
   media: Media | undefined = $derived(this.info?.media.find((m) => m.key === this.sheet.media));
+  /** The sheet's material; undefined if it is not cut or the material is not offered. */
+  material = $derived(this.media?.can_cut ? this.info?.materials.find((m) => m.id === this.sheet.material) : undefined);
   selected: Placement[] = $derived(this.sheet.placements.filter((p) => this.selection.includes(p.id)));
   issueIndex = $derived.by(() => {
     const m = new Map<string, "error" | "warning">();
@@ -551,7 +554,7 @@ class Studio {
     this.draftName = d.name;
     this.draftOwner = d.owner;
     this.draftVersion = d.version;
-    this.sheet = { ...emptySheet(this.info), ...d.sheet };
+    this.sheet = { ...emptySheet(this.info), ...d.sheet, material: d.sheet.material ?? "standard" };
     this.selection = [];
     this.saveState = "saved";
     this.resetHistory();

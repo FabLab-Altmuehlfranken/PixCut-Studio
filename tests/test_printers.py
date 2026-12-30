@@ -76,8 +76,8 @@ class Kiosk:
         r = self.http.patch(f"/api/printers/{self.ids[i]}", json=patch)
         assert r.status_code == 200, r.text
 
-    def send(self, media=STICKER):
-        r = self.http.post("/api/jobs", json={"name": "x", "sheet": {"media": media, "placements": [
+    def send(self, media=STICKER, material="standard"):
+        r = self.http.post("/api/jobs", json={"name": "x", "sheet": {"media": media, "material": material, "placements": [
             {"id": "p", "asset_id": self.asset, "x": 50, "y": 50, "width": 30, "rotation": 0}]}})
         assert r.status_code == 200, r.text
         return r.json()["id"]
@@ -226,17 +226,62 @@ def pressures(sim):
     return set(re.findall(r"KP(\d+)", sim.jobs[-1]["plt"]))
 
 
-def test_each_printer_cuts_with_the_pressure_of_its_preset(kiosk):
+def test_a_job_goes_to_the_printer_with_its_material_and_is_cut_with_its_pressure(kiosk):
     assert kiosk.http.post("/api/admin/presets", json={"name": "Foil", "kp": 28, "perf_kp": 50}).status_code == 200
-    kiosk.set(0, preset=presets(kiosk)["Foil"]["id"])
-    jobs = [kiosk.send(), kiosk.send()]
-    for j in jobs:
-        i = kiosk.printed_on(j)
-        assert pressures(kiosk.sims[i]) == [{"28"}, {"42"}][i]
+    foil = presets(kiosk)["Foil"]["id"]
+    kiosk.set(0, preset=foil)
+    kiosk.set(1, priority=9)
+    for material, i, name, kp in ((foil, 0, "Foil", 28), ("standard", 1, "Vinyl (standard)", 42)):
+        j = kiosk.send(material=material)
+        assert kiosk.printed_on(j) == i
+        assert pressures(kiosk.sims[i]) == {str(kp)}
         seen = kiosk.job(j)
-        assert (seen["preset"], seen["cut"]["kp_values"]) == [("Foil", [28]), ("Sticker paper (standard)", [42])][i]
+        assert (seen["material"], seen["cut"]["kp_values"]) == (name, [kp])
     a, b = (s.jobs[-1]["plt"] for s in kiosk.sims)
     assert a.replace("KP28", "KP42") == b  # nothing but the pressure differs
+    # photos are not cut, so the material does not matter
+    kiosk.set(1, enabled=False)
+    j = kiosk.send(PHOTO)
+    assert kiosk.printed_on(j) == 0 and kiosk.job(j)["material"] == ""
+
+
+def test_a_job_waits_until_its_material_is_loaded(kiosk):
+    j = kiosk.send(material="oracal651")
+    kiosk.wait(j, "queued", "Waiting for a printer with this material: Thin vinyl (Oracal 651)")
+    assert kiosk.printed_on(kiosk.send()) in (0, 1)  # others pass
+    kiosk.set(1, preset="oracal651")
+    assert kiosk.printed_on(j) == 1
+
+
+def test_materials_to_choose_from(kiosk):
+    offered = lambda: {m["name"]: m["loaded"] for m in kiosk.remote.get("/api/info").json()["materials"]}
+    assert offered() == {"Vinyl (standard)": True}
+    kiosk.set(0, preset="oracal651")
+    assert offered() == {"Vinyl (standard)": True, "Thin vinyl (Oracal 651)": True}
+    kiosk.set(1, preset="oracal651")
+    assert offered() == {"Vinyl (standard)": False, "Thin vinyl (Oracal 651)": True}
+    kiosk.set(0, material=PHOTO)
+    kiosk.set(1, preset="standard")
+    kiosk.http.put("/api/admin/presets/oracal651", json={"name": "x", "kp": 36, "offered": True})
+    assert offered() == {"Vinyl (standard)": True, "Thin vinyl (Oracal 651)": False}
+    kiosk.http.delete("/api/admin/presets/oracal651")  # resets the pressures only
+    p = presets(kiosk)["Thin vinyl (Oracal 651)"]
+    assert (p["kp"], p["changed"], p["offered"]) == (35, False, True)
+
+
+def test_a_sheet_with_a_deleted_material_is_refused(kiosk):
+    kiosk.http.post("/api/admin/presets", json={"name": "Foil", "kp": 28})
+    foil = presets(kiosk)["Foil"]["id"]
+    j = kiosk.send(material=foil)
+    assert kiosk.http.delete(f"/api/admin/presets/{foil}").status_code == 409  # a job waits for it
+    kiosk.http.post(f"/api/jobs/{j}/cancel")
+    assert kiosk.http.delete(f"/api/admin/presets/{foil}").status_code == 200
+    sheet = {"material": foil, "placements": [{"id": "p", "asset_id": kiosk.asset, "x": 50, "y": 50, "width": 30}]}
+    assert "material no longer exists" in kiosk.http.post("/api/jobs", json={"sheet": sheet}).json()["detail"]
+    codes = lambda: [i["code"] for i in kiosk.http.post("/api/sheet/check", json={"sheet": sheet}).json()["issues"]]
+    assert codes() == ["unknown_material"]
+    del sheet["material"]  # a draft from before
+    assert codes() == []
 
 
 def test_perforation_pressure(kiosk):
@@ -245,9 +290,10 @@ def test_perforation_pressure(kiosk):
     kiosk.http.post("/api/admin/presets", json={"name": "Same", "kp": 40, "perf_kp": 40})
     kiosk.set(1, enabled=False)
     plts = []
-    for name in ("Sticker paper (standard)", "Swapped", "Same"):
-        kiosk.set(0, preset=presets(kiosk)[name]["id"])
-        kiosk.wait(kiosk.send())
+    for name in ("Vinyl (standard)", "Swapped", "Same"):
+        material = presets(kiosk)[name]["id"]
+        kiosk.set(0, preset=material)
+        kiosk.wait(kiosk.send(material=material))
         plts.append(kiosk.sims[0].jobs[-1]["plt"])
     normal, swapped, same = plts
     assert normal.split()[2] == "KP53" and swapped.split()[2] == "KP42"
@@ -255,7 +301,7 @@ def test_perforation_pressure(kiosk):
     assert set(re.findall(r"KP\d+", same)) == {"KP40"}
 
 
-def test_a_waiting_and_a_retried_job_use_the_current_preset(kiosk):
+def test_a_waiting_and_a_retried_job_use_the_current_pressure(kiosk):
     kiosk.set(1, enabled=False)
     kiosk.set(0, enabled=False)
     j = kiosk.send()
@@ -265,23 +311,23 @@ def test_a_waiting_and_a_retried_job_use_the_current_preset(kiosk):
     kiosk.set(0, enabled=True)
     kiosk.wait(j, "failed")
     assert pressures(kiosk.sims[0]) == {"44"}
-    kiosk.set(0, preset="vinyl")
+    kiosk.http.put("/api/admin/presets/standard", json={"name": "ignored", "kp": 41})
     kiosk.http.post(f"/api/jobs/{j}/retry")
     kiosk.wait(j)
-    assert pressures(kiosk.sims[0]) == {"35"}
+    assert pressures(kiosk.sims[0]) == {"41"}
 
 
 def test_presets_can_be_added_changed_reset_and_deleted(kiosk):
     url = "/api/admin/presets"
-    std = presets(kiosk)["Sticker paper (standard)"]
+    std = presets(kiosk)["Vinyl (standard)"]
     assert (std["id"], std["kp"], std["perf_kp"], std["changed"]) == ("standard", 42, 53, False)
     kiosk.http.put(f"{url}/standard", json={"name": "x", "kp": 45, "perf_kp": 53})
-    std = presets(kiosk)["Sticker paper (standard)"]
+    std = presets(kiosk)["Vinyl (standard)"]
     assert (std["kp"], std["changed"], std["default"]) == (45, True, {"kp": 42, "perf_kp": 53})
     kiosk.http.delete(f"{url}/standard")
-    assert presets(kiosk)["Sticker paper (standard)"]["kp"] == 42
+    assert presets(kiosk)["Vinyl (standard)"]["kp"] == 42
 
-    for bad in ({"name": "a", "kp": 0}, {"name": "a", "kp": 61}, {"name": " ", "kp": 40}, {"name": "thin VINYL", "kp": 40}):
+    for bad in ({"name": "a", "kp": 0}, {"name": "a", "kp": 61}, {"name": " ", "kp": 40}, {"name": "vinyl (STANDARD)", "kp": 40}):
         assert kiosk.http.post(url, json=bad).status_code in (400, 422)
     kiosk.http.post(url, json={"name": "Foil", "kp": 28})
     foil = presets(kiosk)["Foil"]["id"]
@@ -317,7 +363,7 @@ def test_pressure_from_before_presets_is_kept(tmp_path):
     for _ in range(2):
         s = SettingsStore(f)
         std = s.get().all_presets()["standard"]
-        assert (std.name, std.kp, std.perf_kp, s.get().bleed_mm) == ("Sticker paper (standard)", 39, 51, 2)
+        assert (std.name, std.kp, std.perf_kp, s.get().bleed_mm) == ("Vinyl (standard)", 39, 51, 2)
         s.update(kiosk_title="x")  # writes the new form
     assert "kp" not in json.loads(f.read_text())
     f.write_text(json.dumps({"kp": 42, "perf_kp": 53}))

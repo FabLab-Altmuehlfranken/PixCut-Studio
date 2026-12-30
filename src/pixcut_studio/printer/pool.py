@@ -2,8 +2,8 @@
 
 A *source* finds the connected printers (USB, or a fixed list for the simulator
 and tests). The pool remembers every printer it has seen, with the settings
-staff gave it: name, loaded paper, knife pressure preset, priority, and whether
-it takes jobs.
+staff gave it: name, loaded paper, loaded material, priority, and whether it takes
+jobs.
 
 A printer is recognised by its USB serial number, or by the USB port it is
 plugged into if it has none (or shares it with another connected printer).
@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..config import DEFAULT_PRESET
 from ..db import Database, now
-from ..geometry.media import MEDIA, Media, media_for_code
+from ..geometry.media import MEDIA, Media, get_media, media_for_code
 from .backend import PrinterBackend, UsbPrinter
 
 log = logging.getLogger(__name__)
@@ -90,7 +90,7 @@ class Printer:
     last_job_at: float
     serial: str = ""
     port: str = ""
-    preset: str = DEFAULT_PRESET  # knife pressures, see config.CutPreset
+    preset: str = DEFAULT_PRESET  # id of the loaded material, see config.CutPreset
     status: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -112,22 +112,24 @@ class Printer:
             return self.detected.key if self.detected else None
         return None if self.material == ANY else self.material
 
-    def accepts(self, media_key: str) -> bool:
-        return self.paper in (None, media_key)
+    def accepts(self, media_key: str, material: str = DEFAULT_PRESET) -> bool:
+        """Whether a sheet of this size and material can be made here. The
+        material only matters for sheets that are cut."""
+        return self.paper in (None, media_key) and (material == self.preset or not get_media(media_key).can_cut)
 
     def to_dict(self, staff: bool = False) -> Dict[str, Any]:
         out = {k: v for k, v in self.status.items() if k != "media_size"}
-        out.update(id=self.id, name=self.name, paper=self.paper, enabled=self.enabled)
+        out.update(id=self.id, name=self.name, paper=self.paper, enabled=self.enabled, preset=self.preset)
         if staff:
-            out.update(material=self.material, priority=self.priority, preset=self.preset, serial=self.serial, port=self.port,
+            out.update(material=self.material, priority=self.priority, serial=self.serial, port=self.port,
                        detected=self.detected.key if self.detected else None)
         return out
 
 
-def choose(printers: Sequence[Printer], media_key: str) -> Optional[Printer]:
-    """The printer that gets a job: of those with the right paper the one with
+def choose(printers: Sequence[Printer], media_key: str, material: str = DEFAULT_PRESET) -> Optional[Printer]:
+    """The printer that gets a job: of those with the right sheets loaded the one with
     the highest priority; equal ones take turns (longest without a job first)."""
-    fitting = [p for p in printers if p.accepts(media_key)]
+    fitting = [p for p in printers if p.accepts(media_key, material)]
     return min(fitting, key=lambda p: (-p.priority, p.last_job_at), default=None)
 
 
@@ -225,9 +227,10 @@ class PrinterPool:
         with self._lock:
             return self._backends[printer_id]
 
-    def preset_of(self, printer_id: str) -> str:
-        row = self.db.one("SELECT preset FROM printers WHERE id=?", (printer_id,))
-        return row["preset"] if row else ""
+    def loaded_presets(self) -> set:
+        """Ids of the materials in printers that take jobs."""
+        return {r["preset"] for r in self._rows()
+                if r["enabled"] and (r["material"] not in MEDIA or MEDIA[r["material"]].can_cut)}
 
     def took_job(self, printer_id: str) -> None:
         self.db.update("printers", printer_id, {"last_job_at": now()})

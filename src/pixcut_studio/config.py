@@ -68,18 +68,21 @@ class ServerConfig(BaseModel):
 
 
 class CutPreset(BaseModel):
-    """Knife pressures for one material. Every printer uses one preset."""
+    """A sticker material with its knife pressures. A sheet is made for one
+    material, and every printer has one loaded."""
     name: str = Field(min_length=1, max_length=40)
     kp: int = Field(ge=1, le=60)  # kiss cut: through the sticker, not the backing
     perf_kp: int = Field(default=53, ge=1, le=60)  # perforation, through the backing
+    offered: bool = True  # selectable for sheets even while no printer has it loaded
 
 
 DEFAULT_PRESET = "standard"
-# From docs/pixcut-usb-protocol.md: 42 is what the official app uses, 35 a
-# starting point for thinner material such as Oracal 651 vinyl.
+# From docs/pixcut-usb-protocol.md: 42 is what the official app uses for the
+# regular vinyl sheets, 35 a starting point for Oracal 651. 53 is the default
+# of the reference implementation.
 BUILTIN_PRESETS: Dict[str, CutPreset] = {
-    DEFAULT_PRESET: CutPreset(name="Sticker paper (standard)", kp=42),
-    "vinyl": CutPreset(name="Thin vinyl", kp=35),
+    DEFAULT_PRESET: CutPreset(name="Vinyl (standard)", kp=42),
+    "oracal651": CutPreset(name="Thin vinyl (Oracal 651)", kp=35, offered=False),
 }
 
 
@@ -152,14 +155,14 @@ class StudioSettings(BaseModel):
         out = []
         for id, p in self.all_presets().items():
             std = BUILTIN_PRESETS.get(id)
-            out.append({"id": id, **p.model_dump(), "changed": std is not None and p != std,
-                        "default": std.model_dump(exclude={"name"}) if std else None})
+            out.append({"id": id, **p.model_dump(), "changed": std is not None and (p.kp, p.perf_kp) != (std.kp, std.perf_kp),
+                        "default": {"kp": std.kp, "perf_kp": std.perf_kp} if std else None})
         return out
 
     def check_presets(self) -> None:
         for p in self.all_presets().values():
             if max(p.kp, p.perf_kp if self.perf_enabled else 0) > self.kp_max:
-                raise ValueError(f"The preset “{p.name}” has a higher knife pressure than {self.kp_max}. Change the preset first.")
+                raise ValueError(f"The material “{p.name}” has a higher knife pressure than {self.kp_max}. Change the material first.")
 
     def policy(self) -> Policy:
         return Policy(self.upload_visibility, self.draft_visibility, self.queue_visibility, self.kiosk_sees_all)
@@ -219,9 +222,9 @@ class SettingsStore:
                 raise KeyError(preset_id)
             name = BUILTIN_PRESETS[preset_id].name if preset_id in BUILTIN_PRESETS else preset.name.strip()
             if not name:
-                raise ValueError("The preset needs a name.")
+                raise ValueError("The material needs a name.")
             if any(p.name.casefold() == name.casefold() for id, p in presets.items() if id != preset_id):
-                raise ValueError("There is already a preset with this name.")
+                raise ValueError("There is already a material with this name.")
             if max(preset.kp, preset.perf_kp) > s.kp_max:
                 raise ValueError(f"The knife pressure can be at most {s.kp_max}.")
             changed = {**s.presets, preset_id: preset.model_copy(update={"name": name})}
@@ -236,9 +239,10 @@ class SettingsStore:
             if preset_id not in s.all_presets():
                 raise KeyError(preset_id)
             std = BUILTIN_PRESETS.get(preset_id)
-            if std and std.kp > s.kp_max:
-                raise ValueError(f"The knife pressure can be at most {s.kp_max}.")
-            self.update(presets={k: p.model_dump() for k, p in s.presets.items() if k != preset_id})
+            if std:
+                self.save_preset(std.model_copy(update={"offered": s.all_presets()[preset_id].offered}), preset_id)
+            else:
+                self.update(presets={k: p.model_dump() for k, p in s.presets.items() if k != preset_id})
 
 
 def _atomic_write(path: Path, text: str) -> None:

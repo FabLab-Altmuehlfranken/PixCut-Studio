@@ -6,12 +6,19 @@ export interface Media {
   can_cut: boolean;
 }
 
+export interface Material {
+  id: string;
+  name: string;
+  loaded: boolean; // in a printer that takes jobs
+}
+
 export interface Info {
   version: string;
   license: string;
   source_url: string;
   title: string;
   media: Media[];
+  materials: Material[]; // to choose from for a sheet
   edge_margin_mm: number;
   default_spacing_mm: number;
   default_sticker_width_mm: number;
@@ -109,6 +116,7 @@ export interface Placement {
 
 export interface Sheet {
   media: string;
+  material: string; // Material id, for media that can be cut
   placements: Placement[];
   spacing_mm: number;
   background: string | null;
@@ -173,7 +181,7 @@ export interface Job {
   count: number;
   issues: Issue[];
   cut: CutReport | null; // kp_values is empty until a printer has the job
-  preset: string; // knife pressure preset it was cut with
+  material: string; // name; empty for sheets that are not cut
   jpeg_bytes: number;
   created_at: number;
   approved_at: number | null;
@@ -193,6 +201,7 @@ export interface Printer {
   name: string;
   paper: string | null; // media key; null = unknown, gets every job
   enabled: boolean; // takes jobs
+  preset: string; // id of the loaded material
   connected: boolean;
   state: string;
   label: string;
@@ -203,7 +212,6 @@ export interface Printer {
   // staff only
   material?: string; // "auto", "any" or a media key
   priority?: number;
-  preset?: string; // knife pressure preset id
   detected?: string | null;
   serial?: string;
   port?: string;
@@ -222,9 +230,12 @@ export interface CutPreset {
   name: string;
   kp: number;
   perf_kp: number;
+  offered: boolean; // selectable for sheets even while not loaded
   changed: boolean; // a built-in one with other pressures than its defaults
   default: { kp: number; perf_kp: number } | null; // null: made by staff
 }
+
+export type PresetInput = Pick<CutPreset, "name" | "kp" | "perf_kp" | "offered">;
 
 export interface CutPresets {
   presets: CutPreset[];

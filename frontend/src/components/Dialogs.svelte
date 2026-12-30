@@ -207,12 +207,15 @@
       {/if}
     {:else}
       <p>
-        <strong>{studio.draftName}</strong> · {tn(studio.sheet.placements.length, "{n} sticker on {media}", "{n} stickers on {media}", { media: serverText(studio.media?.label) })}
+        <strong>{studio.draftName}</strong> · {tn(studio.sheet.placements.length, "{n} sticker on {media}", "{n} stickers on {media}", { media: serverText(studio.media?.label) })}{#if studio.material} · {serverText(studio.material.name)}{/if}
       </p>
       {#if studio.issues.some((i) => i.level === "warning")}
         <div class="warnbox">
           {#each studio.issues.filter((i) => i.level === "warning") as i (i.code)}<div>⚠ {serverText(i.message)}</div>{/each}
         </div>
+      {/if}
+      {#if studio.material && !studio.material.loaded}
+        <div class="warnbox">⚠ {t("No printer has this material loaded right now. The job waits until the staff load it.")}</div>
       {/if}
       <label class="stack">
         {t("Your name")}
@@ -220,7 +223,7 @@
       </label>
       <label class="stack">
         {t("Note for the staff (optional)")}
-        <textarea bind:value={note} rows="2" maxlength="500" placeholder={t("e.g. glossy sticker paper please")}></textarea>
+        <textarea bind:value={note} rows="2" maxlength="500" placeholder={t("e.g. I'll pick it up on Friday")}></textarea>
       </label>
       {#if studio.info?.require_approval}
         <p class="muted">{t("Prints are checked and approved by FabLab staff before they run.")}</p>

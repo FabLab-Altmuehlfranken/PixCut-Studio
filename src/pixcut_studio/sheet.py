@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Protocol, Tuple
+from typing import Container, Dict, List, Optional, Protocol, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
@@ -57,9 +57,13 @@ def image_footprint(p: Placement, size: Tuple[float, float]) -> BaseGeometry:
 
 
 def check_sheet(sheet: Sheet, prov: AssetProvider, edge_margin_mm: float,
-                cuts: Optional[List[PlacedCut]] = None) -> List[Issue]:
+                cuts: Optional[List[PlacedCut]] = None, materials: Optional[Container[str]] = None) -> List[Issue]:
+    """``materials``: ids of the materials that exist (None: do not check)."""
     media = get_media(sheet.media)
     issues: List[Issue] = []
+    if media.can_cut and materials is not None and sheet.material not in materials:
+        issues.append(Issue(level="error", code="unknown_material",
+                            message="This sheet's material no longer exists. Choose another one in the sheet settings."))
     missing = [p.id for p in sheet.placements if not prov.exists(p.asset_id)]
     if missing:
         issues.append(Issue(level="error", code="missing_asset",
@@ -248,12 +252,13 @@ class PrintArtifacts:
 
 
 def build_artifacts(sheet: Sheet, prov: AssetProvider, *, kp: int, perf: Optional[PerfSettings],
-                    limits: PltLimits, edge_margin_mm: float, bleed_mm: float = 1.0) -> PrintArtifacts:
+                    limits: PltLimits, edge_margin_mm: float, bleed_mm: float = 1.0,
+                    materials: Optional[Container[str]] = None) -> PrintArtifacts:
     from .printer.jpeg import encode_print_jpeg
 
     media = get_media(sheet.media)
     cuts = placed_cuts(sheet, prov)
-    issues = check_sheet(sheet, prov, edge_margin_mm, cuts)
+    issues = check_sheet(sheet, prov, edge_margin_mm, cuts, materials)
     raster = render_sheet(sheet, prov, cuts=cuts, bleed_mm=bleed_mm)
     jpeg, quality = encode_print_jpeg(raster)
 

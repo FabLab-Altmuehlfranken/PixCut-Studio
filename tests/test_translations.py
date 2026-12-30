@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from pixcut_studio.config import BUILTIN_PRESETS
 from pixcut_studio.geometry.media import MEDIA
 from pixcut_studio.printer import orchestrator
 from pixcut_studio.printer.orchestrator import PixcutClient
@@ -111,7 +112,7 @@ def test_printer_texts_are_translated():
                 found.append(name)
     for code in (5499, 8198, 8498, 9999):  # unknown codes with a generic text
         found.append(o._describe_alerts([code]).split(": ", 1)[1])
-    found += [m.label for m in MEDIA.values()]
+    found += [m.label for m in MEDIA.values()] + [p.name for p in BUILTIN_PRESETS.values()]
     assert missing(found) == []
 
 

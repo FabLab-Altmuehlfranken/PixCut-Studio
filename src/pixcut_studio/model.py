@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from .config import DEFAULT_PRESET
 from .geometry.media import DEFAULT_MEDIA, MEDIA
 
 
@@ -27,6 +28,7 @@ class Placement(BaseModel):
 
 class Sheet(BaseModel):
     media: str = DEFAULT_MEDIA
+    material: str = Field(default=DEFAULT_PRESET, max_length=64)  # id of a config.CutPreset; only for media that can be cut
     placements: List[Placement] = Field(default_factory=list, max_length=500)
     spacing_mm: float = Field(default=2.0, ge=0, le=20)  # wanted gap between cutlines
     background: Optional[str] = None  # sheet background colour (print only), e.g. "#ffffff"
